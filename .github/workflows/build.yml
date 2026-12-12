@@ -40,29 +40,29 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      - name: Build release APK
-        working-directory: android
+      - name: Build and sign APK
         run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Sign APK
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "Secrets missing: add KEYSTORE_BASE64 and KEYSTORE_PASSWORD"; exit 1
+          chmod +x android/gradlew
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "Signing with your key"
+            (cd android && ./gradlew assembleRelease)
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+            "$BT/zipalign" -p -f 4 "$APK" aligned.apk
+            "$BT/apksigner" sign --ks release.jks --ks-key-alias kllottery \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+              --out KL-Lottery.apk aligned.apk
+            "$BT/apksigner" verify KL-Lottery.apk
+            rm -f release.jks
+          else
+            echo "No signing secrets found, building debug APK"
+            (cd android && ./gradlew assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk KL-Lottery.apk
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          "$BT/zipalign" -p -f 4 "$APK" aligned.apk
-          "$BT/apksigner" sign --ks release.jks --ks-key-alias kllottery \
-            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-            --out KL-Lottery.apk aligned.apk
-          "$BT/apksigner" verify KL-Lottery.apk
-          rm -f release.jks
 
-      - name: Upload signed APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: KL-Lottery-signed-apk
+          name: KL-Lottery-apk
           path: KL-Lottery.apk
