@@ -1,42 +1,49 @@
-name: Build APK
+name: Update lottery data
 
 on:
-  push:
-    branches: [main, master]
+  schedule:
+    - cron: "15 18 * * *"
+    - cron: "0 11 * * *"
+    - cron: "30 15 * * *"
   workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Days of past results to download (first run: 365)"
+        default: "14"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
 
 jobs:
-  build:
+  update:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 20
+          python-version: "3.12"
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+      - run: pip install -r requirements.txt
 
-      - name: Install dependencies
-        run: npm install
+      - name: Fetch results and rebuild analysis
+        env:
+          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days || '14' }}
+        run: python scripts/update.py
 
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Sync web assets
-        run: npx cap sync android
-
-      - name: Build debug APK
-        working-directory: android
+      - name: Commit changes
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: DailyLotteryNumbers-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          git config user.name "kl-lottery-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update lottery data"
+            git push
+          fi
