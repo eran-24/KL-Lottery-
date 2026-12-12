@@ -3,142 +3,249 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Daily Lottery Numbers</title>
+<meta name="theme-color" content="#0b1f15">
+<title>KL Lottery</title>
 <style>
-:root{--bg:#f3f5ef;--card:#fff;--ink:#16221a;--mute:#5d6b61;--green:#1f7a3e;--green2:#165c2e;--gold:#e8a317;--line:#d9dfd3}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1a13;--card:#18271d;--ink:#eaf2e8;--mute:#9fb2a4;--green:#3fae66;--green2:#2c8a4d;--gold:#f0b73a;--line:#2a3d30}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{background:var(--green2);color:#fff;padding:18px 16px 14px}
-header h1{margin:0;font-size:22px;font-weight:700}
-header p{margin:4px 0 0;font-size:14px;opacity:.85;font-family:system-ui,sans-serif}
-main{padding:14px;max-width:560px;margin:auto;font-family:system-ui,sans-serif}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
-.seg{display:flex;border:1px solid var(--green);border-radius:8px;overflow:hidden;margin-bottom:12px}
-.seg button{flex:1;padding:10px;border:0;background:transparent;color:var(--green);font-size:15px;font-weight:600}
-.seg button.on{background:var(--green);color:#fff}
-.row{display:flex;gap:10px;align-items:center}
-label{font-size:14px;color:var(--mute)}
-input[type=number]{width:80px;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
-.go{width:100%;margin-top:12px;padding:13px;border:0;border-radius:8px;background:var(--gold);color:#201500;font-size:17px;font-weight:700}
-.tools{display:flex;gap:8px;margin-bottom:10px}
-.tools button{flex:1;padding:10px;border:1px solid var(--green);border-radius:8px;background:transparent;color:var(--green);font-weight:600;font-size:14px}
-.info{font-size:13px;color:var(--mute);margin:0 0 10px}
-ol{list-style:none;margin:0;padding:0}
-li{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px dashed var(--line);font-size:19px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
-li:last-child{border:0}
-li .n{width:30px;text-align:right;font-size:12px;color:var(--mute);letter-spacing:0;font-family:system-ui,sans-serif}
-li .s{color:var(--green);font-weight:700}
-.warn{font-size:12px;color:var(--mute);line-height:1.5;padding:4px 2px 24px}
-.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+:root{--bg:#0b1f15;--s1:#12301f;--s2:#1a4630;--ink:#eef6ee;--mute:#9db8a4;--gold:#f4b942;--ongold:#1d1400;--acc:#34d17a;--line:rgba(255,255,255,.09);--bad:#ff8a7a}
+@media(prefers-color-scheme:light){:root{--bg:#eef3ec;--s1:#fff;--s2:#e1ece3;--ink:#13261a;--mute:#56705d;--gold:#b97800;--ongold:#fff;--acc:#14804a;--line:rgba(0,0,0,.1);--bad:#c0392b}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:21px;letter-spacing:.2px}
+header small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.icon-btn{border:1px solid var(--line);background:var(--s1);color:var(--ink);width:40px;height:40px;border-radius:12px;display:grid;place-items:center}
+main{padding:14px 14px 8px;max-width:640px;margin:auto}
+h2{font-size:16px;margin:20px 2px 10px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.hero{background:linear-gradient(135deg,var(--s2),var(--s1));position:relative;overflow:hidden}
+.hero .big{font-size:34px;font-weight:800;letter-spacing:.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.muted{color:var(--mute);font-size:13px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--s2);font-size:12px;color:var(--mute);margin:0 6px 6px 0}
+.tkt{font-weight:700;font-size:20px;letter-spacing:.07em;font-variant-numeric:tabular-nums}
+.tkt b{color:var(--gold)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lot{cursor:pointer}
+.lot .name{font-weight:700;font-size:16px}
+.lot .cd{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700;font-size:14px}
+.stub{border-top:2px dashed var(--line);margin:12px -14px 0;padding:10px 14px 0;position:relative}
+.stub:before,.stub:after{content:"";position:absolute;top:-9px;width:16px;height:16px;border-radius:50%;background:var(--bg)}
+.stub:before{left:-8px}.stub:after{right:-8px}
+button.btn{border:0;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;background:var(--gold);color:var(--ongold)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--s1);color:var(--ink);padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600}
+.chip.on{background:var(--acc);color:#04170c;border-color:transparent}
+ol.rank{list-style:none;margin:0;padding:0}
+ol.rank li{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px dashed var(--line)}
+ol.rank li:last-child{border:0}
+.no{flex:none;min-width:30px;height:30px;border-radius:9px;background:var(--s2);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mute)}
+li.top .no{background:var(--gold);color:var(--ongold)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.grid li{padding:8px 2px}
+.grid .tkt{font-size:17px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;padding:6px 0}
+.nums{font-variant-numeric:tabular-nums;font-size:13px;line-height:1.7;color:var(--mute);word-spacing:3px}
+.prize{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px}
+.note{font-size:12px;color:var(--mute);line-height:1.5;margin:10px 2px}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;letter-spacing:.1em;text-transform:uppercase}
+.fields{display:grid;grid-template-columns:90px 1fr;gap:10px;margin:10px 0}
+.win{border-color:var(--acc)}
+.win b{color:var(--acc)}
+.miss{color:var(--mute)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--s1);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav button{background:none;border:0;color:var(--mute);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:12px}
+nav button.on{color:var(--acc)}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
+@media (min-width:700px){main{padding-top:24px}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Daily Lottery Numbers</h1>
-  <p>Kerala-style tickets: series + 6 digits</p>
+  <div><h1>KL Lottery</h1><small id="status">Loading…</small></div>
+  <button class="icon-btn" id="refresh" aria-label="Refresh data">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+  </button>
 </header>
-<main>
-  <div class="panel">
-    <div class="seg">
-      <button id="mDaily" class="on">Today's set</button>
-      <button id="mFresh">Fresh random</button>
-    </div>
-    <div class="row">
-      <label for="cnt">How many tickets</label>
-      <input id="cnt" type="number" min="1" max="500" value="100">
-    </div>
-    <button class="go" id="gen">Generate numbers</button>
-  </div>
-
-  <div class="tools">
-    <button id="copy">Copy all</button>
-    <button id="share">Share</button>
-  </div>
-  <p class="info" id="info"></p>
-  <div class="panel"><ol id="list"></ol></div>
-
-  <p class="warn">These numbers are random. Every ticket has the same chance in every draw, and past results cannot predict future ones. Play only what you can afford to lose.</p>
-</main>
+<main id="view"></main>
+<nav id="nav">
+  <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</button>
+  <button data-tab="picks"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v12" stroke-dasharray="2 3"/></svg>Numbers</button>
+  <button data-tab="results"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Results</button>
+  <button data-tab="check"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>Check</button>
+</nav>
 <div class="toast" id="toast"></div>
 
 <script>
 (function(){
-  var SERIES = "ABCDEFGHJKLMNOPRSTUVWXYZ"; // B + letter, no I or Q
-  var mode = "daily", current = [];
+  // The daily data file is rebuilt by GitHub Actions. Change the URL if your repo name differs.
+  var DATA_URL = "https://raw.githubusercontent.com/eran-24/KL-Lottery-/main/data/app.json";
+  var PRIZES = {"4":5000,"5":2000,"6":1000,"7":500,"8":200,"9":100};
+  var ORD = {"4":"4th","5":"5th","6":"6th","7":"7th","8":"8th","9":"9th"};
+  var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var st = {data:null, tab:"home", lot:"BT", rlot:"ALL", clot:"BT", source:"", fetched:0};
+  var $ = function(s){return document.querySelector(s)};
 
-  function today(){
-    var d = new Date();
-    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  // ---------- helpers
+  function istToday(){ return new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10); }
+  function addDays(iso,n){ var d=new Date(iso+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+  function nextDraw(l){
+    var no=l.next.no, date=l.next.date, t=istToday();
+    while(date<t){ date=addDays(date,7); no++; }
+    return {no:no,date:date,at:new Date(date+"T15:00:00+05:30").getTime()};
   }
-  function hash(str){
-    var h = 1779033703 ^ str.length;
-    for (var i=0;i<str.length;i++){ h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h<<13)|(h>>>19); }
-    return function(){ h = Math.imul(h ^ (h>>>16), 2246822507); h = Math.imul(h ^ (h>>>13), 3266489909); return (h ^= h>>>16) >>> 0; };
+  function fmtDate(iso){ var p=iso.split("-"); return p[2]+"/"+p[1]+"/"+p[0]; }
+  function wd(iso){ return DAYS[new Date(iso+"T00:00:00Z").getUTCDay()]; }
+  function cd(ms){
+    if(ms<=0) return "Draw today · result soon";
+    var s=Math.floor(ms/1000), d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60), x=s%60;
+    return d>0 ? d+"d "+h+"h "+m+"m" : h+"h "+String(m).padStart(2,"0")+"m "+String(x).padStart(2,"0")+"s";
   }
-  function mulberry(seed){
-    return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed>>>15, 1|seed);
-      t = t + Math.imul(t ^ t>>>7, 61|t) ^ t; return ((t ^ t>>>14) >>> 0) / 4294967296; };
+  function tk(t){ var p=t.split(" "); return "<span class='tkt'><b>"+p[0]+"</b> "+p[1]+"</span>"; }
+  function money(n){ return "₹"+n.toLocaleString("en-IN"); }
+  function lot(code){ return st.data.lotteries.filter(function(l){return l.code===code})[0]; }
+  function toast(m){ var e=$("#toast"); e.textContent=m; e.classList.add("show"); setTimeout(function(){e.classList.remove("show")},1500); }
+  function copy(t){
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){toast("Copied")},function(){toast("Copy failed")}); }
+    else { var a=document.createElement("textarea"); a.value=t; document.body.appendChild(a); a.select(); try{document.execCommand("copy");toast("Copied")}catch(e){toast("Copy failed")} document.body.removeChild(a); }
   }
-  function makeRng(){
-    if (mode === "daily") return mulberry(hash("kerala-"+today())());
-    return function(){ var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]/4294967296; };
+  function chips(sel,withAll){
+    var h="<div class='chips'>";
+    if(withAll) h+="<button class='chip"+(sel==="ALL"?" on":"")+"' data-chip='ALL'>All</button>";
+    st.data.lotteries.forEach(function(l){ h+="<button class='chip"+(sel===l.code?" on":"")+"' data-chip='"+l.code+"'>"+l.name+"</button>"; });
+    return h+"</div>";
   }
-  function build(n){
-    var rnd = makeRng(), seen = {}, out = [], guard = 0;
-    while (out.length < n && guard++ < n*50){
-      var s = "B" + SERIES[Math.floor(rnd()*SERIES.length)];
-      var d = "";
-      for (var i=0;i<6;i++) d += Math.floor(rnd()*10);
-      if (new Set(d).size < 4) continue;                 // avoid very repetitive numbers
-      var sum = 0; for (var j=0;j<6;j++) sum += +d[j];
-      if (sum < 18 || sum > 36) continue;                // typical digit-sum range
-      var t = s + " " + d;
-      if (seen[t]) continue;
-      seen[t] = 1; out.push(t);
-    }
-    return out;
-  }
-  function render(){
-    var n = Math.max(1, Math.min(500, parseInt(document.getElementById("cnt").value,10) || 100));
-    current = build(n);
-    var ol = document.getElementById("list"); ol.innerHTML = "";
-    current.forEach(function(t,i){
-      var li = document.createElement("li");
-      li.innerHTML = '<span class="n">'+(i+1)+'</span><span><span class="s">'+t.slice(0,2)+'</span> '+t.slice(3)+'</span>';
-      ol.appendChild(li);
+
+  // ---------- views
+  function viewHome(){
+    var L=st.data.lotteries.map(function(l){return {l:l,n:nextDraw(l)}}).sort(function(a,b){return a.n.at-b.n.at});
+    var f=L[0], h="";
+    h+="<div class='card hero'><div class='muted'>Next draw</div><div class='row'><div><div style='font-size:19px;font-weight:700'>"+f.l.name+" · "+f.l.code+"-"+f.n.no+"</div><div class='muted'>"+wd(f.n.date)+", "+fmtDate(f.n.date)+" · 3:00 PM</div></div></div>"+
+       "<div class='big' data-t='"+f.n.at+"'></div>"+
+       "<div class='stub row'><div><div class='muted'>Top ranked number</div>"+tk(f.l.picks[0])+"</div><button class='btn' data-copy='"+f.l.picks[0]+"'>Copy</button></div></div>";
+    h+="<h2>All lotteries this week</h2>";
+    L.forEach(function(x){
+      h+="<div class='card lot' data-open='"+x.l.code+"'><div class='row'><div class='name'>"+x.l.name+"</div><div class='cd' data-t='"+x.n.at+"'></div></div>"+
+         "<div class='muted'>"+x.l.code+"-"+x.n.no+" · "+wd(x.n.date)+", "+fmtDate(x.n.date)+"</div>"+
+         "<div class='stub row'><div>"+tk(x.l.picks[0])+"</div><span class='muted'>See 100 numbers ›</span></div></div>";
     });
-    document.getElementById("info").textContent = mode === "daily"
-      ? "Set for " + today() + ". It stays the same all day."
-      : "New random set. It changes every time you tap Generate.";
+    h+="<p class='note'>Numbers are ranked by how often their last 2, 3 and 4 digits appeared in past prizes. This does not make any ticket more likely to win: every draw is random. Play only what you can afford to lose.</p>";
+    return h;
   }
-  function text(){ return "Lottery numbers ("+(mode==="daily"?today():"random")+")\n" + current.map(function(t,i){return (i+1)+". "+t;}).join("\n"); }
-  function toast(m){ var e=document.getElementById("toast"); e.textContent=m; e.classList.add("show"); setTimeout(function(){e.classList.remove("show");},1600); }
-  function setMode(m){
-    mode = m;
-    document.getElementById("mDaily").classList.toggle("on", m==="daily");
-    document.getElementById("mFresh").classList.toggle("on", m==="fresh");
+  function viewPicks(){
+    var l=lot(st.lot), n=nextDraw(l), s=l.stats, h=chips(st.lot,false);
+    h+="<div class='card'><div class='row'><div><div style='font-weight:700;font-size:17px'>"+l.name+" "+l.code+"-"+n.no+"</div><div class='muted'>"+wd(n.date)+", "+fmtDate(n.date)+"</div></div><div class='cd muted' data-t='"+n.at+"'></div></div>"+
+       "<div style='margin-top:10px'><span class='pill'>"+s.draws_used+" past draws analysed"+(s.pooled?" (all lotteries)":"")+"</span>"+
+       s.hot2.slice(0,4).map(function(x){return "<span class='pill'>…"+x[0]+"</span>"}).join("")+"</div>"+
+       "<div class='muted'>Frequent endings: "+s.hot3.slice(0,4).map(function(x){return x[0]}).join(", ")+" · Most seen digits: "+s.hot_digits.map(function(x){return x[0]}).join(", ")+" · Least seen: "+s.cold_digits.map(function(x){return x[0]}).join(", ")+"</div></div>";
+    h+="<div class='row'><h2 style='margin:6px 2px'>Top 10 · buy in this order</h2><button class='btn ghost' data-copy='"+l.picks.slice(0,10).join("\\n")+"'>Copy</button></div><div class='card'><ol class='rank'>";
+    l.picks.slice(0,10).forEach(function(t,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
+    h+="</ol></div>";
+    h+="<div class='row'><h2 style='margin:6px 2px'>All 100 numbers</h2><button class='btn ghost' data-copy='"+l.picks.map(function(t,i){return (i+1)+". "+t}).join("\\n")+"'>Copy all</button></div><div class='card'><ol class='rank grid'>";
+    l.picks.forEach(function(t,i){ h+="<li><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
+    h+="</ol></div><p class='note'>Ranking = historical frequency of each ticket's last digits. A new set is generated every day. It is a statistical ordering, not a prediction.</p>";
+    return h;
+  }
+  function viewResults(){
+    var h=chips(st.rlot,true), list=st.data.results.filter(function(r){return st.rlot==="ALL"||r.code===st.rlot});
+    if(!list.length) return h+"<div class='card muted'>No results stored for this lottery yet. Data updates automatically every day.</div>";
+    list.forEach(function(r){
+      var l=lot(r.code), a=r.amt||{};
+      h+="<div class='card'><div class='row'><div style='font-weight:700'>"+l.name+" · "+r.id+"</div><span class='muted'>"+fmtDate(r.date)+"</span></div>"+
+         "<div class='stub' style='margin-top:10px'><div class='muted'>1st prize "+(a.first||"₹1 Cr")+"</div>"+(r.first?tk(r.first):"<span class='muted'>pending</span>")+"</div>"+
+         (r.second?"<div class='prize'><span class='muted'>2nd prize "+(a.second||"")+"</span>"+tk(r.second)+"</div>":"")+
+         (r.third?"<div class='prize'><span class='muted'>3rd prize "+(a.third||"")+"</span>"+tk(r.third)+"</div>":"");
+      var e=r.ends||{}, any=Object.keys(e).length;
+      if(any){
+        h+="<details><summary>Prizes 4th to 9th</summary>";
+        Object.keys(e).forEach(function(k){ h+="<div class='prize' style='margin-top:8px'><b>"+ORD[k]+" prize</b><span class='muted'>"+money(PRIZES[k])+" · last 4 digits</span></div><div class='nums'>"+e[k].join("  ")+"</div>"; });
+        h+="</details>";
+      }
+      if(r.partial) h+="<div class='note'>Full list will appear after the next data update.</div>";
+      h+="</div>";
+    });
+    return h;
+  }
+  function viewCheck(){
+    var h="<div class='card'><div style='font-weight:700;font-size:17px'>Check your ticket</div><div class='muted'>Searches the last 30 days of results for that lottery.</div>"+chips(st.clot,false).replace("class='chips'","class='chips' style='margin-top:10px'")+
+      "<div class='fields'><input id='cs' maxlength='2' placeholder='BL' autocapitalize='characters'><input id='cn' maxlength='6' inputmode='numeric' placeholder='350970'></div>"+
+      "<button class='btn' id='cgo' style='width:100%'>Check</button></div><div id='cres'></div>"+
+      "<p class='note'>Always confirm winnings with the official Kerala Government Gazette result and surrender winning tickets within the stated period.</p>";
+    return h;
+  }
+  function doCheck(){
+    var ser=$("#cs").value.toUpperCase().replace(/[^A-Z]/g,""), num=$("#cn").value.replace(/\D/g,"");
+    var out=$("#cres");
+    if(ser.length!==2||num.length!==6){ out.innerHTML="<div class='card muted'>Enter 2 letters and 6 digits, for example BL 350970.</div>"; return; }
+    var hits=[], draws=st.data.results.filter(function(r){return r.code===st.clot});
+    draws.forEach(function(r){
+      [["first","1st prize"],["second","2nd prize"],["third","3rd prize"]].forEach(function(p){
+        var v=r[p[0]]; if(!v) return; var a=v.split(" ");
+        if(a[1]===num){
+          if(a[0]===ser) hits.push({r:r,what:p[1]+" "+((r.amt||{})[p[0]]||""),big:true});
+          else if(p[0]==="first") hits.push({r:r,what:"Consolation prize ₹5,000 (same number, other series)",big:true});
+        }
+      });
+      var e=r.ends||{}, l4=num.slice(-4);
+      Object.keys(e).forEach(function(k){ if(e[k].indexOf(l4)>=0) hits.push({r:r,what:ORD[k]+" prize "+money(PRIZES[k]),big:false}); });
+    });
+    if(!hits.length){ out.innerHTML="<div class='card miss'>No prize found for "+ser+" "+num+" in "+draws.length+" recent "+lot(st.clot).name+" draw(s).</div>"; return; }
+    out.innerHTML=hits.map(function(x){ return "<div class='card win'><b>Match!</b> "+x.what+"<div class='muted'>"+x.r.id+" · "+fmtDate(x.r.date)+"</div></div>"; }).join("");
+  }
+
+  // ---------- render / events
+  function render(){
+    var v=$("#view");
+    if(!st.data){ v.innerHTML="<div class='card muted'>Loading data…</div>"; return; }
+    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): viewCheck();
+    document.querySelectorAll("nav button").forEach(function(b){ b.classList.toggle("on",b.dataset.tab===st.tab); });
+    tick();
+  }
+  function tick(){
+    document.querySelectorAll("[data-t]").forEach(function(e){ e.textContent=cd(+e.dataset.t-Date.now()); });
+  }
+  setInterval(tick,1000);
+
+  document.addEventListener("click",function(e){
+    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],#cgo,#refresh"); if(!t) return;
+    if(t.id==="refresh"){ load(true); return; }
+    if(t.id==="cgo"){ doCheck(); return; }
+    if(t.dataset.tab){ st.tab=t.dataset.tab; render(); window.scrollTo(0,0); return; }
+    if(t.dataset.open){ st.lot=t.dataset.open; st.tab="picks"; render(); window.scrollTo(0,0); return; }
+    if(t.dataset.copy){ copy(t.dataset.copy.replace(/\\n/g,"\n")); return; }
+    if(t.dataset.chip){
+      if(st.tab==="picks") st.lot=t.dataset.chip; else if(st.tab==="results") st.rlot=t.dataset.chip; else st.clot=t.dataset.chip;
+      render();
+    }
+  });
+
+  // ---------- data
+  function setData(d,src){
+    st.data=d; st.source=src; st.fetched=Date.now();
+    $("#status").textContent=(src==="live"?"Updated ":"Saved data · ")+d.updated.replace("T"," ").slice(0,16)+" IST";
     render();
   }
-  document.getElementById("mDaily").onclick = function(){ setMode("daily"); };
-  document.getElementById("mFresh").onclick = function(){ setMode("fresh"); };
-  document.getElementById("gen").onclick = render;
-  document.getElementById("copy").onclick = function(){
-    var t = text();
-    if (navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t).then(function(){ toast("Copied"); }, function(){ toast("Copy failed"); });
-    } else {
-      var ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
-      try { document.execCommand("copy"); toast("Copied"); } catch(e){ toast("Copy failed"); }
-      document.body.removeChild(ta);
-    }
-  };
-  document.getElementById("share").onclick = function(){
-    if (navigator.share) navigator.share({ text: text() }).catch(function(){});
-    else toast("Sharing is not available. Use Copy all.");
-  };
-  render();
+  function load(manual){
+    var ctrl=("AbortController" in window)?new AbortController():null, to=setTimeout(function(){ctrl&&ctrl.abort()},12000);
+    fetch(DATA_URL+"?t="+Date.now(),{cache:"no-store",signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .then(function(d){ clearTimeout(to); try{localStorage.setItem("kl_data",JSON.stringify(d))}catch(e){} setData(d,"live"); if(manual) toast("Data refreshed"); })
+      .catch(function(){
+        clearTimeout(to);
+        var c=null; try{c=JSON.parse(localStorage.getItem("kl_data"))}catch(e){}
+        if(c){ setData(c,"cache"); if(manual) toast("Offline · showing saved data"); return; }
+        fetch("app.json").then(function(r){return r.json()}).then(function(d){ setData(d,"bundled"); }).catch(function(){ $("#status").textContent="No data"; });
+      });
+  }
+  // bundled/cached data shows instantly, then live data replaces it
+  var cached=null; try{cached=JSON.parse(localStorage.getItem("kl_data"))}catch(e){}
+  if(cached) setData(cached,"cache");
+  load(false);
+  document.addEventListener("visibilitychange",function(){ if(!document.hidden && Date.now()-st.fetched>30*60*1000) load(false); });
 })();
 </script>
 </body>
