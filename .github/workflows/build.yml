@@ -25,9 +25,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Bundle latest data into the app (offline fallback)
-        run: cp data/app.json www/app.json
-
       - name: Install dependencies
         run: npm install
 
@@ -35,7 +32,7 @@ jobs:
         run: npx cap add android
 
       - name: Generate app icon and splash
-        run: npx @capacitor/assets generate --android --iconBackgroundColor '#0b1f15' --splashBackgroundColor '#0b1f15'
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#000000' --splashBackgroundColor '#000000'
 
       - name: Sync web assets
         run: npx cap sync android
@@ -52,17 +49,17 @@ jobs:
             "$BT/zipalign" -p -f 4 "$APK" aligned.apk
             "$BT/apksigner" sign --ks release.jks --ks-key-alias kllottery \
               --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-              --out KL-Lottery.apk aligned.apk
-            "$BT/apksigner" verify KL-Lottery.apk
+              --out Lucky-Cham.apk aligned.apk
+            "$BT/apksigner" verify Lucky-Cham.apk
             rm -f release.jks
           else
             echo "No signing secrets found, building debug APK"
             (cd android && ./gradlew assembleDebug)
-            cp android/app/build/outputs/apk/debug/app-debug.apk KL-Lottery.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk Lucky-Cham.apk
           fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: KL-Lottery-apk
-          path: KL-Lottery.apk
+          name: Lucky-Cham-apk
+          path: Lucky-Cham.apk
