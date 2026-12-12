@@ -1,49 +1,65 @@
-name: Update lottery data
+name: Build APK
 
 on:
-  schedule:
-    - cron: "15 18 * * *"
-    - cron: "0 11 * * *"
-    - cron: "30 15 * * *"
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "data/**"
   workflow_dispatch:
-    inputs:
-      backfill_days:
-        description: "Days of past results to download (first run: 365)"
-        default: "14"
-
-permissions:
-  contents: write
-
-concurrency:
-  group: update-data
-  cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
+          node-version: 20
 
-      - run: pip install -r requirements.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
 
-      - name: Fetch results and rebuild analysis
-        env:
-          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days || '14' }}
-        run: python scripts/update.py
+      - name: Bundle latest data into the app (offline fallback)
+        run: cp data/app.json www/app.json
 
-      - name: Commit changes
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Sync web assets
+        run: npx cap sync android
+
+      - name: Build release APK
+        working-directory: android
         run: |
-          git config user.name "kl-lottery-bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then
-            echo "No changes"
-          else
-            git commit -m "Update lottery data"
-            git push
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Sign APK
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Secrets missing: add KEYSTORE_BASE64 and KEYSTORE_PASSWORD"; exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/zipalign" -p -f 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-key-alias kllottery \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out KL-Lottery.apk aligned.apk
+          "$BT/apksigner" verify KL-Lottery.apk
+          rm -f release.jks
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KL-Lottery-signed-apk
+          path: KL-Lottery.apk
