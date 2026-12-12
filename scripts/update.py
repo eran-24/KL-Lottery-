@@ -238,6 +238,89 @@ def build_lottery(code, draws, now):
         "picks": picks,
     }
 
+
+# ----------------------------------------------------------------- Power Ball (USA)
+PB_URL = "https://data.ny.gov/resource/d6yy-54nr.json"   # official open data feed
+try:
+    from zoneinfo import ZoneInfo
+    ET = ZoneInfo("America/New_York")
+except Exception:                                          # pragma: no cover
+    ET = dt.timezone(dt.timedelta(hours=-5))
+
+def fetch_pb(db, now):
+    import requests
+    start = (now.date() - dt.timedelta(days=400)).isoformat()
+    try:
+        r = requests.get(PB_URL, headers=UA, timeout=40, params={
+            "$where": f"draw_date>'{start}T00:00:00'", "$order": "draw_date DESC", "$limit": "1000"})
+        r.raise_for_status()
+        rows = r.json()
+    except Exception as e:
+        print("  powerball fetch failed:", e, file=sys.stderr)
+        return 0
+    out = []
+    for row in rows:
+        nums = re.findall(r"\d+", str(row.get("winning_numbers", "")))
+        if len(nums) < 6 or not row.get("draw_date"):
+            continue
+        out.append({"date": row["draw_date"][:10], "w": sorted(int(x) for x in nums[:5]),
+                    "p": int(nums[5]), "m": row.get("multiplier")})
+    if out:
+        db["pb"] = out
+    print(f"  powerball draws: {len(out)}")
+    return len(out)
+
+def build_pb(db, now):
+    draws = sorted(db.get("pb", []), key=lambda d: d["date"])
+    now_et = now.astimezone(ET)
+    d = now_et.date()
+    while True:
+        if d.weekday() in (0, 2, 5):                       # Mon, Wed, Sat
+            at = dt.datetime.combine(d, dt.time(22, 59), ET)
+            if at + dt.timedelta(minutes=45) > now_et:
+                break
+        d += dt.timedelta(days=1)
+    nxt = {"date": d.isoformat(), "at": at.astimezone(dt.timezone.utc).isoformat(timespec="minutes")}
+
+    cw, cp = Counter(), Counter()
+    for dr in draws:
+        cw.update(dr["w"]); cp[dr["p"]] += 1
+    nd = len(draws)
+    avg_w = (5 * nd / 69) or 1
+    avg_p = (nd / 26) or 1
+    wts = [1 + cw[i] / avg_w for i in range(1, 70)]
+    pwts = [1 + cp[i] / avg_p for i in range(1, 27)]
+    rng = random.Random(int(hashlib.sha256(f"PB|{d}".encode()).hexdigest()[:12], 16))
+
+    cands = []
+    for _ in range(4000):
+        nums = set()
+        while len(nums) < 5:
+            nums.add(rng.choices(range(1, 70), wts)[0])
+        w = sorted(nums)
+        if not 110 <= sum(w) <= 230 or len({n % 2 for n in w}) < 2:
+            continue
+        p = rng.choices(range(1, 27), pwts)[0]
+        score = sum(cw[n] / avg_w for n in w) + cp[p] / avg_p
+        cands.append((score, w, p))
+    cands.sort(key=lambda x: (-x[0], x[1], x[2]))
+    picks = []
+    for _, w, p in cands:
+        if all(len(set(w) & set(q["w"])) <= 2 for q in picks):
+            picks.append({"w": w, "p": p})
+        if len(picks) == 10:
+            break
+
+    cutoff = (now_et.date() - dt.timedelta(days=31)).isoformat()
+    results = [x for x in sorted(draws, key=lambda x: x["date"], reverse=True) if x["date"] >= cutoff]
+    return {
+        "next": nxt, "picks": picks, "results": results,
+        "stats": {"draws_used": nd, "from": draws[0]["date"] if draws else "-", "to": draws[-1]["date"] if draws else "-",
+                  "hot_w": [[n, c] for n, c in cw.most_common(8)],
+                  "cold_w": [[n, cw[n]] for n in sorted(range(1, 70), key=lambda i: (cw[i], i))[:8]] if nd else [],
+                  "hot_p": [[n, c] for n, c in cp.most_common(5)]},
+    }
+
 def build_app(db, now):
     draws = db["draws"]
     cutoff = (now.astimezone(IST).date() - dt.timedelta(days=31)).isoformat()
@@ -248,6 +331,7 @@ def build_app(db, now):
         "updated": now.astimezone(IST).isoformat(timespec="minutes"),
         "draws_in_history": len(draws),
         "lotteries": [build_lottery(code, draws, now) for code in LOT],
+        "pb": build_pb(db, now),
         "results": results,
     }
 
@@ -269,6 +353,7 @@ def main():
         print(f"Crawling from {len(starts)} start page(s), back to {min_date}")
         n = crawl(db, starts, min_date)
         print(f"Fetched {n} page(s)")
+        fetch_pb(db, now)
         # keep roughly 400 days
         keep_from = (now.astimezone(IST).date() - dt.timedelta(days=400)).isoformat()
         db["draws"] = [d for d in db["draws"] if d["date"] >= keep_from]
