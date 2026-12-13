@@ -148,34 +148,175 @@ def discover():
     return list(dict.fromkeys(urljoin(BASE, h) for h in re.findall(r'href="([^"]+)"', html) if RESULT_HREF.search(h)))[:30]
 
 
-# ----------------------------------------------------------------- analysis
-def history_counts(draws):
-    c = {k: Counter() for k in (1, 2, 3, 4)}
+# ----------------------------------------------------------------- analysis (v2)
+# Pipeline: previous-day + 7-day results (recency weighted) on top of a one-year baseline
+# -> several statistical models (suffix frequency, digit position, digit sum, digit pairs,
+# odd/even pattern) -> combined z-score -> 100 diverse tickets.
+# Every pick set is also re-played on past draws ("method check") so the app can show
+# how the method really performs against chance.
+WINDOW_DAYS = 7
+RECENCY = 0.75                      # per-day decay inside the 7-day window (yesterday = 1.0)
+TIER_TXT = {4: "4th ₹5,000", 5: "5th ₹2,000", 6: "6th ₹1,000", 7: "7th ₹500", 8: "8th ₹200", 9: "9th ₹100"}
+SUFFIX_W = {4: 0.40, 3: 0.30, 2: 0.20, 1: 0.10}
+COMP_W = {"suffix": 0.35, "pos": 0.20, "sum": 0.15, "pair": 0.15, "pattern": 0.15}
+
+_UNI_SUM = Counter(sum(map(int, f"{i:04d}")) for i in range(10000))   # sum distribution of 4 random digits
+
+def d_date(d):
+    return dt.date.fromisoformat(d["date"])
+
+def build_model(draws, as_of, max_age=400):
+    """Weighted tables from draws strictly before `as_of` (age 1 = the day before)."""
+    cnt = {k: Counter() for k in (1, 2, 3, 4)}
+    pos = [Counter() for _ in range(4)]
+    sums, pairs, pats = Counter(), Counter(), Counter()
+    used, week = 0, 0
     for d in draws:
-        for tier, nums in d.get("ends", {}).items():
-            w = math.log(PRIZES[int(tier)])
-            for n in nums:
-                for k in c:
-                    c[k][n[-k:]] += w
+        age = (as_of - d_date(d)).days
+        if age < 1 or age > max_age:
+            continue
+        used += 1
+        week += age <= WINDOW_DAYS
+        f = 0.4 + 0.6 * (RECENCY ** (age - 1) if age <= WINDOW_DAYS else 0.0)
+        items = []
         for key, amount in (("first", 1e7), ("second", 3e6), ("third", 5e5)):
             if d.get(key):
-                n = d[key].split()[-1]
-                for k in c:
-                    c[k][n[-k:]] += math.log(amount)
+                items.append((d[key].split()[-1], math.log(amount)))
+        for t, nums in d.get("ends", {}).items():
+            w = math.log(PRIZES[int(t)])
+            items.extend((n, w) for n in nums)
+        for n, w in items:
+            w *= f
+            for k in (1, 2, 3, 4):
+                cnt[k][n[-k:]] += w
+            e = n[-4:]
+            for j, ch in enumerate(e):
+                pos[j][ch] += w
+            sums[sum(map(int, e))] += w
+            for j in range(3):
+                pairs[e[j:j + 2]] += w
+            pats["".join("E" if int(c) % 2 == 0 else "O" for c in e)] += w
+    return {"cnt": cnt, "pos": pos, "sums": sums, "pairs": pairs, "pats": pats, "used": used, "week": week}
+
+def make_scorer(m):
+    cnt, pos, sums, pairs, pats = m["cnt"], m["pos"], m["sums"], m["pairs"], m["pats"]
+    avg = {k: (sum(cnt[k].values()) or 1) / (10 ** k) for k in cnt}
+    ptot = [(sum(p.values()) or 1) for p in pos]
+    stot, btot, ttot = (sum(sums.values()) or 1), (sum(pairs.values()) or 1), (sum(pats.values()) or 1)
+    def lr(c, e):                       # smoothed log ratio observed/expected
+        return math.log((c + 0.5 * e) / (1.5 * e))
+    def comps(n):
+        e = n[-4:]
+        suffix = sum(w * lr(cnt[k].get(n[-k:], 0), avg[k]) for k, w in SUFFIX_W.items())
+        p = sum(lr(pos[j].get(ch, 0), ptot[j] / 10) for j, ch in enumerate(e))
+        sm = sum(map(int, e))
+        s = lr(sums.get(sm, 0), stot * _UNI_SUM[sm] / 10000)
+        pr = sum(lr(pairs.get(e[j:j + 2], 0), btot / 100) for j in range(3))
+        pt = lr(pats.get("".join("E" if int(c) % 2 == 0 else "O" for c in e), 0), ttot / 16)
+        return {"suffix": suffix, "pos": p, "sum": s, "pair": pr, "pattern": pt}
+    return comps
+
+def gen_picks(m, prefix, seed, letters_w, count=100, pool=6000):
+    rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:12], 16))
+    comps = make_scorer(m)
+    cands = {}
+    while len(cands) < pool:
+        n = "".join(rng.choice("0123456789") for _ in range(6))
+        if len(set(n)) >= 4:
+            cands[n] = comps(n)
+    names = list(COMP_W)
+    stats = {}
+    for c in names:
+        vals = [v[c] for v in cands.values()]
+        mu = sum(vals) / len(vals)
+        sd = (sum((x - mu) ** 2 for x in vals) / len(vals)) ** 0.5 or 1.0
+        stats[c] = (mu, sd)
+    scored = {n: sum(COMP_W[c] * (v[c] - stats[c][0]) / stats[c][1] for c in names) for n, v in cands.items()}
+    ranked = sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))
+    letters = list(LETTERS)
+    weights = [1 + letters_w.get(L, 0) for L in letters]
+    picks, used3, used2, used_s = [], set(), Counter(), Counter()
+    for n, _ in ranked:
+        if n[-3:] in used3 or used2[n[-2:]] >= 3:
+            continue
+        for _ in range(20):
+            L = rng.choices(letters, weights)[0]
+            if used_s[L] < 8:
+                break
+        used_s[L] += 1; used3.add(n[-3:]); used2[n[-2:]] += 1
+        picks.append(f"{prefix}{L} {n}")
+        if len(picks) == count:
+            break
+    return picks
+
+def common_suffix(a, b):
+    k = 0
+    while k < min(len(a), len(b)) and a[-1 - k] == b[-1 - k]:
+        k += 1
+    return k
+
+def evaluate(picks, d):
+    """Compare a pick set with a real result."""
+    amt = d.get("amt", {})
+    ends = {int(t): set(v) for t, v in d.get("ends", {}).items()}
+    exp = len(picks) * sum(len(v) for v in ends.values()) / 10000
+    first_num = d["first"].split()[1] if d.get("first") else None
+    hits, best = [], ["", 0, ""]
+    for t in picks:
+        num = t.split()[1]
+        won = []
+        for key, lab in (("first", "1st"), ("second", "2nd"), ("third", "3rd")):
+            if d.get(key) == t:
+                won.append((lab + " " + amt.get(key, "")).strip())
+        if first_num and first_num == num and d["first"] != t:
+            won.append("Consolation ₹5,000")
+        for tier in sorted(ends):
+            if num[-4:] in ends[tier]:
+                won.append(TIER_TXT[tier])
+        if won:
+            hits.append([t, " + ".join(won)])
+        for key, lab in (("first", "1st prize"), ("second", "2nd prize"), ("third", "3rd prize")):
+            if d.get(key):
+                k = common_suffix(num, d[key].split()[1])
+                if k > best[1]:
+                    best = [t, k, lab]
+        for tier, S in ends.items():
+            for e in S:
+                k = common_suffix(num[-4:], e)
+                if k > best[1]:
+                    best = [t, k, TIER_TXT[tier].split()[0] + " prize"]
+    return {"n": len(picks), "nh": len(hits), "hits": hits[:12], "exp": round(exp, 2), "best": best}
+
+def letters_weight(draws):
+    c = Counter()
+    for d in draws:
+        for k in ("first", "second", "third"):
+            if d.get(k):
+                c[d[k].split()[0][1]] += 1
     return c
 
-def build_lottery(code, draws, now):
+def backtest(draws, per_lottery=6):
+    """Re-play the method on recent finished draws using only data from before each draw."""
+    done = {}
+    full = [d for d in draws if d.get("ends", {}).get("9")]
+    for code in LOT:
+        mine = sorted([d for d in full if d["code"] == code], key=lambda d: d["date"])[-per_lottery:]
+        for d in mine:
+            before = [x for x in draws if x["date"] < d["date"]]
+            if not before:
+                continue
+            m = build_model(before, d_date(d), max_age=90)
+            picks = gen_picks(m, LOT[code]["prefix"], f"bt|{d['id']}", letters_weight(before), pool=3000)
+            done[d["id"]] = evaluate(picks, d)
+    tot = {"draws": len(done), "picks": sum(v["n"] for v in done.values()), "hits": sum(v["nh"] for v in done.values()),
+           "exp": round(sum(v["exp"] for v in done.values()), 1), "best": ["", 0, ""]}
+    for v in done.values():
+        if v["best"][1] > tot["best"][1]:
+            tot["best"] = v["best"]
+    return done, tot
+
+def build_lottery(code, draws, model, now, latest_id):
     info = LOT[code]
-    mine = [d for d in draws if d["code"] == code and d.get("ends", {}).get("9")]
-    pool = mine if len(mine) >= 8 else [d for d in draws if d.get("ends", {}).get("9")]
-    c = history_counts(pool)
-    tot = {k: sum(c[k].values()) or 1 for k in c}
-    avg = {k: tot[k] / (10 ** k) for k in c}
-
-    def score(n):
-        return (0.45 * c[4][n[-4:]] / avg[4] + 0.30 * c[3][n[-3:]] / avg[3] + 0.25 * c[2][n[-2:]] / avg[2])
-
-    # next draw
     allmine = sorted([d for d in draws if d["code"] == code], key=lambda d: d["date"])
     if allmine:
         no = allmine[-1]["no"] + 1
@@ -187,151 +328,41 @@ def build_lottery(code, draws, now):
     while date < today:
         date += dt.timedelta(days=7)
         no += 1
-
-    seed = int(hashlib.sha256(f"{code}|{no}|{today}".encode()).hexdigest()[:12], 16)
-    rng = random.Random(seed)
-
-    series_c = Counter()
-    for d in allmine:
-        for k in ("first", "second", "third"):
-            if d.get(k):
-                series_c[d[k][1]] += 1
-    letters = [L for L in LETTERS]
-    weights = [1 + series_c[L] for L in letters]
-
-    cands = {}
-    while len(cands) < 6000:
-        n = "".join(rng.choice("0123456789") for _ in range(6))
-        if len(set(n)) >= 4:
-            cands[n] = score(n)
-    ranked = sorted(cands.items(), key=lambda kv: (-kv[1], kv[0]))
-    picks, used3, used2, used_series = [], set(), Counter(), Counter()
-    for n, s in ranked:
-        if n[-3:] in used3 or used2[n[-2:]] >= 3:
-            continue
-        for _ in range(20):
-            L = rng.choices(letters, weights)[0]
-            if used_series[L] < 8:
-                break
-        used_series[L] += 1
-        used3.add(n[-3:]); used2[n[-2:]] += 1
-        picks.append(f"{info['prefix']}{L} {n}")
-        if len(picks) == 100:
-            break
-
-    digits = Counter()
-    for d in pool:
-        for nums in d.get("ends", {}).values():
-            for n in nums:
-                digits.update(n)
-    tot_d = sum(digits.values()) or 1
-    dig = sorted(((k, round(100 * v / tot_d, 1)) for k, v in digits.items()), key=lambda kv: -kv[1])
-    hot2 = [[k, round(v, 1)] for k, v in c[2].most_common(8)]
-    hot3 = [[k, round(v, 1)] for k, v in c[3].most_common(8)]
-    dates = sorted(d["date"] for d in pool) or ["-"]
+    picks = gen_picks(model, info["prefix"], f"{code}|{no}|{today}|{latest_id}", letters_weight(allmine))
+    cnt = model["cnt"]
+    dig = sorted(((k, round(100 * v / (sum(cnt[1].values()) or 1), 1)) for k, v in cnt[1].items()), key=lambda kv: -kv[1])
+    dates = sorted(d["date"] for d in draws) or ["-"]
     return {
         "code": code, "name": info["name"], "weekday": info["wd"], "prefix": info["prefix"],
         "next": {"no": no, "date": date.isoformat()},
-        "stats": {"draws_used": len(pool), "from": dates[0], "to": dates[-1],
-                  "pooled": pool is not mine, "hot2": hot2, "hot3": hot3,
+        "stats": {"draws_used": model["used"], "week_draws": model["week"], "from": dates[0], "to": dates[-1],
+                  "hot2": [[k, round(v, 1)] for k, v in cnt[2].most_common(8)],
+                  "hot3": [[k, round(v, 1)] for k, v in cnt[3].most_common(8)],
                   "hot_digits": dig[:3], "cold_digits": dig[-3:]},
         "picks": picks,
     }
 
-
-# ----------------------------------------------------------------- Power Ball (USA)
-PB_URL = "https://data.ny.gov/resource/d6yy-54nr.json"   # official open data feed
-try:
-    from zoneinfo import ZoneInfo
-    ET = ZoneInfo("America/New_York")
-except Exception:                                          # pragma: no cover
-    ET = dt.timezone(dt.timedelta(hours=-5))
-
-def fetch_pb(db, now):
-    import requests
-    start = (now.date() - dt.timedelta(days=400)).isoformat()
-    try:
-        r = requests.get(PB_URL, headers=UA, timeout=40, params={
-            "$where": f"draw_date>'{start}T00:00:00'", "$order": "draw_date DESC", "$limit": "1000"})
-        r.raise_for_status()
-        rows = r.json()
-    except Exception as e:
-        print("  powerball fetch failed:", e, file=sys.stderr)
-        return 0
-    out = []
-    for row in rows:
-        nums = re.findall(r"\d+", str(row.get("winning_numbers", "")))
-        if len(nums) < 6 or not row.get("draw_date"):
-            continue
-        out.append({"date": row["draw_date"][:10], "w": sorted(int(x) for x in nums[:5]),
-                    "p": int(nums[5]), "m": row.get("multiplier")})
-    if out:
-        db["pb"] = out
-    print(f"  powerball draws: {len(out)}")
-    return len(out)
-
-def build_pb(db, now):
-    draws = sorted(db.get("pb", []), key=lambda d: d["date"])
-    now_et = now.astimezone(ET)
-    d = now_et.date()
-    while True:
-        if d.weekday() in (0, 2, 5):                       # Mon, Wed, Sat
-            at = dt.datetime.combine(d, dt.time(22, 59), ET)
-            if at + dt.timedelta(minutes=45) > now_et:
-                break
-        d += dt.timedelta(days=1)
-    nxt = {"date": d.isoformat(), "at": at.astimezone(dt.timezone.utc).isoformat(timespec="minutes")}
-
-    cw, cp = Counter(), Counter()
-    for dr in draws:
-        cw.update(dr["w"]); cp[dr["p"]] += 1
-    nd = len(draws)
-    avg_w = (5 * nd / 69) or 1
-    avg_p = (nd / 26) or 1
-    wts = [1 + cw[i] / avg_w for i in range(1, 70)]
-    pwts = [1 + cp[i] / avg_p for i in range(1, 27)]
-    rng = random.Random(int(hashlib.sha256(f"PB|{d}".encode()).hexdigest()[:12], 16))
-
-    cands = []
-    for _ in range(4000):
-        nums = set()
-        while len(nums) < 5:
-            nums.add(rng.choices(range(1, 70), wts)[0])
-        w = sorted(nums)
-        if not 110 <= sum(w) <= 230 or len({n % 2 for n in w}) < 2:
-            continue
-        p = rng.choices(range(1, 27), pwts)[0]
-        score = sum(cw[n] / avg_w for n in w) + cp[p] / avg_p
-        cands.append((score, w, p))
-    cands.sort(key=lambda x: (-x[0], x[1], x[2]))
-    picks = []
-    for _, w, p in cands:
-        if all(len(set(w) & set(q["w"])) <= 2 for q in picks):
-            picks.append({"w": w, "p": p})
-        if len(picks) == 10:
-            break
-
-    cutoff = (now_et.date() - dt.timedelta(days=31)).isoformat()
-    results = [x for x in sorted(draws, key=lambda x: x["date"], reverse=True) if x["date"] >= cutoff]
-    return {
-        "next": nxt, "picks": picks, "results": results,
-        "stats": {"draws_used": nd, "from": draws[0]["date"] if draws else "-", "to": draws[-1]["date"] if draws else "-",
-                  "hot_w": [[n, c] for n, c in cw.most_common(8)],
-                  "cold_w": [[n, cw[n]] for n in sorted(range(1, 70), key=lambda i: (cw[i], i))[:8]] if nd else [],
-                  "hot_p": [[n, c] for n, c in cp.most_common(5)]},
-    }
-
 def build_app(db, now):
     draws = db["draws"]
+    latest = max((d_date(d) for d in draws), default=now.astimezone(IST).date())
+    latest_id = max(draws, key=lambda d: (d["date"], d["code"]))["id"] if draws else "none"
+    model = build_model(draws, latest + dt.timedelta(days=1))
+    perf, summary = backtest(draws)
     cutoff = (now.astimezone(IST).date() - dt.timedelta(days=31)).isoformat()
     recent = sorted([d for d in draws if d["date"] >= cutoff], key=lambda d: (d["date"], d["code"]), reverse=True)
     keep = ("id", "code", "no", "date", "first", "second", "third", "amt", "ends", "partial")
-    results = [{k: d[k] for k in keep if k in d} for d in recent]
+    results = []
+    for d in recent:
+        r = {k: d[k] for k in keep if k in d}
+        if d["id"] in perf:
+            r["perf"] = perf[d["id"]]
+        results.append(r)
     return {
         "updated": now.astimezone(IST).isoformat(timespec="minutes"),
+        "latest_result": latest.isoformat(),
         "draws_in_history": len(draws),
-        "lotteries": [build_lottery(code, draws, now) for code in LOT],
-        "pb": build_pb(db, now),
+        "lotteries": [build_lottery(code, draws, model, now, latest_id) for code in LOT],
+        "perf": summary,
         "results": results,
     }
 
@@ -353,7 +384,6 @@ def main():
         print(f"Crawling from {len(starts)} start page(s), back to {min_date}")
         n = crawl(db, starts, min_date)
         print(f"Fetched {n} page(s)")
-        fetch_pb(db, now)
         # keep roughly 400 days
         keep_from = (now.astimezone(IST).date() - dt.timedelta(days=400)).isoformat()
         db["draws"] = [d for d in db["draws"] if d["date"] >= keep_from]
