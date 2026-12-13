@@ -324,11 +324,19 @@ def build_lottery(code, draws, model, now, latest_id):
     else:
         no, ds = info["anchor"]
         date = dt.date.fromisoformat(ds)
-    today = now.astimezone(IST).date()
-    while date < today:
+    now_ist = now.astimezone(IST)
+    today = now_ist.date()
+    # a draw counts as finished 30 minutes after its 3 PM start; then the next week's draw is "next"
+    while dt.datetime.combine(date, dt.time(15, 30), IST) < now_ist:
         date += dt.timedelta(days=7)
         no += 1
     picks = gen_picks(model, info["prefix"], f"{code}|{no}|{today}|{latest_id}", letters_weight(allmine))
+    amt = {}
+    for d in reversed(allmine):
+        if d.get("amt"):
+            amt = d["amt"]
+            break
+    last = {"ticket": allmine[-1].get("first", ""), "date": allmine[-1]["date"]} if allmine else None
     cnt = model["cnt"]
     dig = sorted(((k, round(100 * v / (sum(cnt[1].values()) or 1), 1)) for k, v in cnt[1].items()), key=lambda kv: -kv[1])
     dates = sorted(d["date"] for d in draws) or ["-"]
@@ -339,6 +347,7 @@ def build_lottery(code, draws, model, now, latest_id):
                   "hot2": [[k, round(v, 1)] for k, v in cnt[2].most_common(8)],
                   "hot3": [[k, round(v, 1)] for k, v in cnt[3].most_common(8)],
                   "hot_digits": dig[:3], "cold_digits": dig[-3:]},
+        "info": {"price": 50, "amt": amt, "last": last},
         "picks": picks,
     }
 
