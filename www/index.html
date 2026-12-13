@@ -48,6 +48,8 @@ details{margin-top:8px}
 summary{cursor:pointer;color:var(--gold);font-weight:600;font-size:14px;padding:6px 0}
 .nums{font-variant-numeric:tabular-nums;font-size:13px;line-height:1.7;color:var(--mute);word-spacing:3px}
 .prize{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px}
+.perf{margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:#0d0d0d;font-size:14px}
+.banner{background:#2a1d05;border:1px solid var(--gold);color:var(--gold2);border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:12px}
 .note{font-size:12px;color:var(--mute);line-height:1.5;margin:10px 2px}
 input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:18px;letter-spacing:.1em;text-transform:uppercase}
 input:focus{outline:none;border-color:var(--gold)}
@@ -60,7 +62,7 @@ input:focus{outline:none;border-color:var(--gold)}
 .ball.pb{background:var(--goldg);color:var(--ongold);border-color:transparent}
 .soon{display:flex;align-items:center;justify-content:space-between;opacity:.78}
 .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
-nav{position:fixed;left:0;right:0;bottom:0;background:rgba(10,10,10,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(10,10,10,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
 nav button{background:none;border:0;color:var(--mute);font-size:11.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:12px}
 nav button.on{color:var(--gold)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -96,7 +98,6 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   <button data-tab="picks"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v12" stroke-dasharray="2 3"/></svg>Numbers</button>
   <button data-tab="results"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Results</button>
   <button data-tab="check"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>Check</button>
-  <button data-tab="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>More</button>
 </nav>
 <div class="toast" id="toast"></div>
 <div id="act"></div>
@@ -110,7 +111,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   var PRIZES = {"4":5000,"5":2000,"6":1000,"7":500,"8":200,"9":100};
   var ORD = {"4":"4th","5":"5th","6":"6th","7":"7th","8":"8th","9":"9th"};
   var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  var st = {data:null, tab:"home", lot:"BT", rlot:"ALL", clot:"BT", source:"", fetched:0, more:null, ngt:"num", ngs:"8PM"};
+  var st = {data:null, tab:"home", lot:"BT", rlot:"ALL", clot:"BT", source:"", fetched:0};
   var $ = function(s){return document.querySelector(s)};
 
   // ---------- helpers
@@ -144,10 +145,11 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   }
 
   // ---------- views
+  function staleBanner(){ var d=st.data, age=(Date.now()-Date.parse(d.updated))/36e5; return age>30?"<div class='banner'>Data was last updated "+d.updated.replace("T"," ").slice(0,16)+" IST. New results appear after the next automatic update; tap refresh.</div>":""; }
   function viewHome(){
     var L=st.data.lotteries.map(function(l){return {l:l,n:nextDraw(l)}}).sort(function(a,b){return a.n.at-b.n.at});
-    var f=L[0], h="";
-    h+="<div class='card hero'><div class='muted'>Next draw</div><div class='row'><div><div style='font-size:19px;font-weight:700'>"+f.l.name+" · "+f.l.code+"-"+f.n.no+"</div><div class='muted'>"+wd(f.n.date)+", "+fmtDate(f.n.date)+" · 3:00 PM</div></div></div>"+
+    var f=L[0], h=staleBanner();
+    h+="<div class='card hero'><div class='muted'>Next draw · numbers built from the latest results</div><div class='row'><div><div style='font-size:19px;font-weight:700'>"+f.l.name+" · "+f.l.code+"-"+f.n.no+"</div><div class='muted'>"+wd(f.n.date)+", "+fmtDate(f.n.date)+" · 3:00 PM</div></div></div>"+
        "<div class='big' data-t='"+f.n.at+"'></div>"+
        "<div class='stub row'><div><div class='muted'>Top ranked number</div>"+tk(f.l.picks[0])+"</div><button class='btn' data-copy='"+f.l.picks[0]+"'>Copy</button></div></div>";
     h+="<h2>All lotteries this week</h2>";
@@ -162,9 +164,10 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   function viewPicks(){
     var l=lot(st.lot), n=nextDraw(l), s=l.stats, h=chips(st.lot,false);
     h+="<div class='card'><div class='row'><div><div style='font-weight:700;font-size:17px'>"+l.name+" "+l.code+"-"+n.no+"</div><div class='muted'>"+wd(n.date)+", "+fmtDate(n.date)+"</div></div><div class='cd muted' data-t='"+n.at+"'></div></div>"+
-       "<div style='margin-top:10px'><span class='pill'>"+s.draws_used+" past draws analysed"+(s.pooled?" (all lotteries)":"")+"</span>"+
+       "<div style='margin-top:10px'><span class='pill'>"+s.draws_used+" results analysed</span><span class='pill'>last 7 days: "+s.week_draws+"</span>"+
        s.hot2.slice(0,4).map(function(x){return "<span class='pill'>…"+x[0]+"</span>"}).join("")+"</div>"+
        "<div class='muted'>Frequent endings: "+s.hot3.slice(0,4).map(function(x){return x[0]}).join(", ")+" · Most seen digits: "+s.hot_digits.map(function(x){return x[0]}).join(", ")+" · Least seen: "+s.cold_digits.map(function(x){return x[0]}).join(", ")+"</div></div>";
+    var pf=st.data.perf; if(pf&&pf.draws){ h+="<div class='card'><div style='font-weight:700'>Method check</div><div class='muted'>We re-ran this method on the last "+pf.draws+" finished draws, using only data from before each draw, and compared the "+pf.picks+" picks with the real results.</div><div style='margin-top:6px'><b>"+pf.hits+"</b> picks won a prize · random tickets would win about <b>"+pf.exp+"</b>"+(pf.best&&pf.best[1]?"<div class='muted'>Closest match: "+pf.best[0]+" (last "+pf.best[1]+" digits of a "+pf.best[2]+")</div>":"")+"</div></div>"; }
     h+="<div class='row'><h2 style='margin:6px 2px'>Top 10 · buy in this order</h2><button class='btn ghost' data-copy='"+l.picks.slice(0,10).join("\\n")+"'>Copy</button></div><div class='card'><ol class='rank'>";
     l.picks.slice(0,10).forEach(function(t,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
     h+="</ol></div>";
@@ -182,6 +185,9 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
          "<div class='stub' style='margin-top:10px'><div class='muted'>1st prize "+(a.first||"₹1 Cr")+"</div>"+(r.first?tk(r.first):"<span class='muted'>pending</span>")+"</div>"+
          (r.second?"<div class='prize'><span class='muted'>2nd prize "+(a.second||"")+"</span>"+tk(r.second)+"</div>":"")+
          (r.third?"<div class='prize'><span class='muted'>3rd prize "+(a.third||"")+"</span>"+tk(r.third)+"</div>":"");
+      if(r.perf){ var pf=r.perf; h+="<div class='perf'><div class='muted'>Our 100 picks for this draw (made with data from before it)</div><div><b>"+pf.nh+"</b> won a prize"+(pf.nh?"":" · none")+" <span class='muted'>· pure chance expects about "+pf.exp+"</span></div>"+
+        (pf.best&&pf.best[1]?"<div class='muted'>Closest: "+tk(pf.best[0])+" matched the last "+pf.best[1]+" digits of a "+pf.best[2]+"</div>":"")+
+        (pf.hits&&pf.hits.length?"<details><summary>Show winning picks ("+pf.nh+")</summary>"+pf.hits.map(function(x){return "<div class='prize'>"+tk(x[0])+"<span class='muted'>"+esc(x[1])+"</span></div>"}).join("")+"</details>":"")+"</div>"; }
       var e=r.ends||{}, any=Object.keys(e).length;
       if(any){
         h+="<details><summary>Prizes 4th to 9th</summary>";
@@ -221,120 +227,11 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   }
 
 
-  function ball(n,pb){ return "<span class='ball"+(pb?" pb":"")+"'>"+String(n).padStart(2,"0")+"</span>"; }
-  function pbSet(s){ return "<span class='balls'>"+s.w.map(function(n){return ball(n)}).join("")+ball(s.p,true)+"</span>"; }
-  var REG={ng:"Nagaland",sk:"Sikkim"};
-  var SOON=[["Maharashtra","Daily draws"],["Goa","Rajshree draws"],["Mizoram","Rajshree 8 PM"],["Punjab","Dear 6:30 PM"]];
-  function backBtn(){ return "<button class='btn ghost' data-more='' style='margin-bottom:6px'>‹ All places</button>"; }
-  function hubCard(code,name,sub,tag){ return "<div class='card lot' data-more='"+code+"'><div class='row'><div><div class='name'>"+name+"</div><div class='muted'>"+sub+"</div></div><span class='tag'>"+tag+"</span></div></div>"; }
-  function viewMore(){
-    if(st.more==="pb") return viewPb();
-    if(st.more==="ng"||st.more==="sk") return viewNg();
-    var h="<h2 style='margin-top:4px'>Choose a place</h2>";
-    h+=hubCard("ng","Nagaland","Dear lottery · 1 PM and 8 PM","Open");
-    h+=hubCard("sk","Sikkim","Dear lottery · 6 PM","Open");
-    h+=hubCard("pb","Power Ball (USA)","Mon, Wed, Sat draws","Open");
-    SOON.forEach(function(x){ h+="<div class='card soon'><div><div class='name' style='font-family:Georgia,serif;font-weight:700;font-size:17px'>"+x[0]+"</div><div class='muted'>"+x[1]+"</div></div><span class='tag'>Coming soon</span></div>"; });
-    h+="<p class='note'>Kerala is in the other tabs. More places are added when their result data is connected.</p>";
-    return h;
-  }
-  function viewPb(){
-    var pb=st.data.pb, h=backBtn()+"<h2 style='margin-top:6px'>Power Ball (USA)</h2>";
-    if(!pb){ h+="<div class='card muted'>Power Ball data appears after the next data update.</div>"; return h; }
-    var at=Date.parse(pb.next.at), s=pb.stats;
-    h+="<div class='card hero'><div class='muted'>Next draw · Mon, Wed, Sat</div><div style='font-size:18px;font-weight:700;margin-top:2px'>"+fmtDate(pb.next.date)+" · 10:59 PM ET</div><div class='big' data-t='"+at+"'></div>"+
-       (s.draws_used?"<div class='stub'><span class='pill'>"+s.draws_used+" past draws analysed</span>"+s.hot_w.slice(0,5).map(function(x){return "<span class='pill'>"+x[0]+" ×"+x[1]+"</span>"}).join("")+"</div>":"<div class='note'>No draw history loaded yet. Run the data update once.</div>")+"</div>";
-    h+="<div class='row'><h2 style='margin:6px 2px'>Top 10 sets</h2><button class='btn ghost' data-copy='"+pb.picks.map(function(x,i){return (i+1)+". "+x.w.join(" ")+" | PB "+x.p}).join("\\n")+"'>Copy</button></div><div class='card'><ol class='rank'>";
-    pb.picks.forEach(function(x,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+pbSet(x)+"</li>"; });
-    h+="</ol></div><p class='note'>Sets are ordered by how often each number appeared in past draws. Power Ball odds are about 1 in 292 million for the jackpot whatever you pick, and past draws do not influence the next one.</p>";
-    h+="<h2>Last 30 days</h2>";
-    if(!pb.results.length) h+="<div class='card muted'>No results yet.</div>";
-    pb.results.forEach(function(r){ h+="<div class='card'><div class='row'><b>"+fmtDate(r.date)+"</b><span class='muted'>"+wd(r.date)+(r.m?" · Power Play ×"+r.m:"")+"</span></div><div style='margin-top:10px'>"+pbSet(r)+"</div></div>"; });
-    h+="<h2>Check your numbers</h2><div class='card'><div class='muted'>5 numbers (1–69) and the Power Ball (1–26)</div><div class='fields' style='grid-template-columns:1fr 90px'><input id='pbn' inputmode='numeric' placeholder='05 12 33 40 61'><input id='pbp' inputmode='numeric' maxlength='2' placeholder='PB'></div><button class='btn full' id='pbgo' style='margin-top:0'>Check</button></div><div id='pbres'></div>";
-    return h;
-  }
-
-  // ---------- Nagaland
-  function viewNg(){
-    var ng=st.data[st.more], h=backBtn()+"<h2 style='margin-top:6px'>"+REG[st.more]+"</h2>";
-    if(!ng){ return h+"<div class='card muted'>Data appears after the next data update.</div>"; }
-    ng.next.slice().sort(function(a,b){return Date.parse(a.at)-Date.parse(b.at)}).forEach(function(n,i){
-      var top=ng.picks[n.slot][0];
-      h+="<div class='card "+(i===0?"hero":"")+"'><div class='row'><div><div class='name' style='font-family:Georgia,serif;font-weight:700;font-size:18px'>"+REG[st.more]+" Dear "+n.label+"</div><div class='muted'>"+wd(n.date)+", "+fmtDate(n.date)+"</div></div><div class='cd' data-t='"+Date.parse(n.at)+"'></div></div>"+
-         "<div class='stub row'><div><div class='muted'>Top ranked number</div>"+tk(top)+"</div><button class='btn' data-copy='"+top+"'>Copy</button></div></div>";
-    });
-    h+="<div class='chips'>"+[["num","Numbers"],["res","Results"],["chk","Check"]].map(function(x){return "<button class='chip"+(st.ngt===x[0]?" on":"")+"' data-ngt='"+x[0]+"'>"+x[1]+"</button>"}).join("")+"</div>";
-    if(st.ngt==="res") return h+ngResults(ng);
-    if(st.ngt==="chk") return h+ngCheck();
-    return h+ngNumbers(ng);
-  }
-  function ngNumbers(ng){
-    var s=ng.stats; if(!ng.picks[st.ngs]) st.ngs=ng.next[0].slot; var list=ng.picks[st.ngs], h=ng.next.length>1?"<div class='chips'>"+ng.next.map(function(n){var x=n.slot;return "<button class='chip"+(st.ngs===x?" on":"")+"' data-ngs='"+x+"'>"+x.replace("PM"," PM")+" draw</button>"}).join("")+"</div>":"";
-    h+="<div class='card'><span class='pill'>"+s.draws_used+" past draws analysed</span>"+(s.full_lists?"<span class='pill'>"+s.full_lists+" with full prize lists</span>":"")+s.hot2.slice(0,4).map(function(x){return "<span class='pill'>…"+x[0]+"</span>"}).join("")+
-       "<div class='muted'>Frequent endings: "+s.hot3.slice(0,4).map(function(x){return x[0]}).join(", ")+" · Most seen digits: "+s.hot_digits.map(function(x){return x[0]}).join(", ")+" · Least seen: "+s.cold_digits.map(function(x){return x[0]}).join(", ")+"</div>"+
-       "<div class='note' style='margin-top:8px'>Based on "+REG[st.more]+" results from "+fmtDate(s.from)+" to "+fmtDate(s.to)+". Every draw adds its first-prize number; draws with full lists add the lower prizes too.</div></div>";
-    h+="<div class='row'><h2 style='margin:6px 2px'>Top 10 · buy in this order</h2><button class='btn ghost' data-copy='"+list.slice(0,10).join("\\n")+"'>Copy</button></div><div class='card'><ol class='rank'>";
-    list.slice(0,10).forEach(function(t,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
-    h+="</ol></div><div class='row'><h2 style='margin:6px 2px'>All 100 numbers</h2><button class='btn ghost' data-copy='"+list.map(function(t,i){return (i+1)+". "+t}).join("\\n")+"'>Copy all</button></div><div class='card'><ol class='rank grid'>";
-    list.forEach(function(t,i){ h+="<li><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
-    h+="</ol></div><p class='note'>Ranking = how often each ticket's last digits appeared in past "+REG[st.more]+" prizes. It is a statistical ordering, not a prediction, and does not improve your chance of winning.</p>";
-    return h;
-  }
-  function ngResults(ng){
-    if(!ng.results.length) return "<div class='card muted'>No results stored yet.</div>";
-    var h="";
-    ng.results.forEach(function(r){
-      h+="<div class='card'><div class='row'><div style='font-weight:700'>"+esc(r.name)+"</div><span class='muted'>"+fmtDate(r.date)+" · "+r.slot.replace("PM"," PM")+"</span></div>"+
-         "<div class='stub' style='margin-top:10px'><div class='muted'>1st prize ₹1 Crore</div>"+tk(r.first)+"</div>"+
-         "<div class='prize'><span class='muted'>Consolation ₹1,000</span><span class='tkt' style='font-size:16px'>"+r.first.split(" ")[1]+"</span></div>";
-      [["s2","2nd prize ₹10,000 · 5 digits"],["s3","3rd prize ₹500 · last 4"],["s4","4th prize ₹250 · last 4"],["s5","5th prize ₹120 · last 4"]].forEach(function(k){
-        var L=r[k[0]]||[]; if(!L.length) return;
-        h+=(k[0]==="s5"?"<details><summary>"+k[1]+" ("+L.length+")</summary>":"<div class='prize' style='margin-top:6px'><b>"+k[1]+"</b></div>")+"<div class='nums'>"+L.join("  ")+"</div>"+(k[0]==="s5"?"</details>":"");
-      });
-      if(!(r.s2||[]).length) h+="<div class='note'>Only the 1st prize and consolation are stored for this draw.</div>";
-      h+="</div>";
-    });
-    return h;
-  }
-  function ngCheck(){
-    return "<div class='card'><div style='font-weight:700;font-size:17px'>Check your "+REG[st.more]+" ticket</div><div class='muted'>Searches the stored draws of the last 30 days.</div>"+
-      "<div class='fields' style='grid-template-columns:1fr'><input id='ngticket' maxlength='9' placeholder='94E 75582'></div><button class='btn full' id='nggo' style='margin-top:0'>Check</button></div><div id='ngres'></div>"+
-      "<p class='note'>A ticket only counts in the draw it was bought for. Check the draw name and time shown with each match, and verify with the official result.</p>";
-  }
-  function doNgCheck(){
-    var v=$("#ngticket").value.toUpperCase().replace(/\s+/g,""), m=v.match(/^(\d{2})([A-Z])(\d{5})$/), out=$("#ngres");
-    if(!m){ out.innerHTML="<div class='card muted'>Enter series and number like 94E 75582.</div>"; return; }
-    var ser=m[1]+m[2], num=m[3], l4=num.slice(-4), hits=[];
-    st.data[st.more].results.forEach(function(r){
-      var f=r.first.split(" "), w=[];
-      if(f[0]===ser&&f[1]===num) w.push("1st prize ₹1 Crore");
-      else if(f[1]===num) w.push("Consolation prize ₹1,000");
-      if((r.s2||[]).indexOf(num)>=0) w.push("2nd prize ₹10,000");
-      if((r.s3||[]).indexOf(l4)>=0) w.push("3rd prize ₹500");
-      if((r.s4||[]).indexOf(l4)>=0) w.push("4th prize ₹250");
-      if((r.s5||[]).indexOf(l4)>=0) w.push("5th prize ₹120");
-      w.forEach(function(x){ hits.push("<div class='card win'><b>Match!</b> "+x+"<div class='muted'>"+esc(r.name)+" · "+fmtDate(r.date)+" · "+r.slot.replace("PM"," PM")+"</div></div>"); });
-    });
-    out.innerHTML=hits.length?hits.join(""):"<div class='card miss'>No prize found for "+m[1]+m[2]+" "+num+" in the stored draws.</div>";
-  }
-  var PBPRIZE={"5+":"Jackpot","5":"$1,000,000","4+":"$50,000","4":"$100","3+":"$100","3":"$7","2+":"$7","1+":"$4","0+":"$4"};
-  function doPbCheck(){
-    var nums=($("#pbn").value.match(/\d+/g)||[]).map(Number), p=parseInt($("#pbp").value,10), out=$("#pbres");
-    var ok=nums.length===5&&nums.every(function(n){return n>=1&&n<=69})&&new Set(nums).size===5&&p>=1&&p<=26;
-    if(!ok){ out.innerHTML="<div class='card muted'>Enter 5 different numbers from 1 to 69 and a Power Ball from 1 to 26.</div>"; return; }
-    var hits=[];
-    st.data.pb.results.forEach(function(r){
-      var m=r.w.filter(function(n){return nums.indexOf(n)>=0}).length, k=m+(r.p===p?"+":"");
-      if(PBPRIZE[k]) hits.push("<div class='card win'><b>Match!</b> "+m+" number"+(m===1?"":"s")+(r.p===p?" + Power Ball":"")+" · "+PBPRIZE[k]+"<div class='muted'>"+fmtDate(r.date)+" (prize without Power Play)</div></div>");
-    });
-    out.innerHTML=hits.length?hits.join(""):"<div class='card miss'>No prize in the last "+st.data.pb.results.length+" draws.</div>";
-  }
-
   // ---------- render / events
   function render(){
     var v=$("#view");
     if(!st.data){ v.innerHTML="<div class='card muted'>Loading data…</div>"; return; }
-    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): st.tab==="more"?viewMore(): viewCheck();
+    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): viewCheck();
     document.querySelectorAll("nav button").forEach(function(b){ b.classList.toggle("on",b.dataset.tab===st.tab); });
     tick();
   }
@@ -344,15 +241,10 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   setInterval(tick,1000);
 
   document.addEventListener("click",function(e){
-    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],[data-more],[data-ngt],[data-ngs],#cgo,#pbgo,#nggo,#refresh"); if(!t) return;
+    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],#cgo,#refresh"); if(!t) return;
     if(t.id==="refresh"){ load(true); return; }
     if(t.id==="cgo"){ doCheck(); return; }
-    if(t.id==="pbgo"){ doPbCheck(); return; }
-    if(t.id==="nggo"){ doNgCheck(); return; }
-    if(t.dataset.more!==undefined){ st.more=t.dataset.more||null; if(st.more==="ng"||st.more==="sk"){ st.ngt="num"; st.ngs=st.data[st.more]?st.data[st.more].next[0].slot:"1PM"; } render(); window.scrollTo(0,0); return; }
-    if(t.dataset.ngt){ st.ngt=t.dataset.ngt; render(); return; }
-    if(t.dataset.ngs){ st.ngs=t.dataset.ngs; render(); return; }
-    if(t.dataset.tab){ if(t.dataset.tab==="more"&&st.tab==="more") st.more=null; st.tab=t.dataset.tab; render(); window.scrollTo(0,0); return; }
+    if(t.dataset.tab){ st.tab=t.dataset.tab; render(); window.scrollTo(0,0); return; }
     if(t.dataset.open){ st.lot=t.dataset.open; st.tab="picks"; render(); window.scrollTo(0,0); return; }
     if(t.dataset.copy){ copy(t.dataset.copy.replace(/\\n/g,"\n")); return; }
     if(t.dataset.chip){
