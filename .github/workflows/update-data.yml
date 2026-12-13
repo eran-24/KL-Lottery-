@@ -1,0 +1,50 @@
+name: Update lottery data
+
+on:
+  schedule:
+    - cron: "*/20 9-12 * * *"   # every 20 min, 14:30-18:30 IST (results come out after the 3 PM draw)
+    - cron: "30 15 * * *"       # 21:00 IST second check
+    - cron: "15 18 * * *"       # 23:45 IST roll the picks to the next day
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Days of past results to download (first run: 365)"
+        default: "14"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Fetch results and rebuild analysis
+        env:
+          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days || '10' }}
+        run: python scripts/update.py
+
+      - name: Commit changes
+        run: |
+          git config user.name "kl-lottery-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update lottery data"
+            git pull --rebase origin ${GITHUB_REF_NAME} || true
+            git push
+          fi
