@@ -31,6 +31,12 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Allow camera for the QR scanner
+        run: |
+          F=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' $F
+          grep -n CAMERA $F
+
       - name: Generate app icon and splash
         run: npx @capacitor/assets generate --android --iconBackgroundColor '#000000' --splashBackgroundColor '#000000'
 
@@ -49,17 +55,17 @@ jobs:
             "$BT/zipalign" -p -f 4 "$APK" aligned.apk
             "$BT/apksigner" sign --ks release.jks --ks-key-alias kllottery \
               --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-              --out Lucky-Cham.apk aligned.apk
-            "$BT/apksigner" verify Lucky-Cham.apk
+              --out Lucky-Charm.apk aligned.apk
+            "$BT/apksigner" verify Lucky-Charm.apk
             rm -f release.jks
           else
             echo "No signing secrets found, building debug APK"
             (cd android && ./gradlew assembleDebug)
-            cp android/app/build/outputs/apk/debug/app-debug.apk Lucky-Cham.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk Lucky-Charm.apk
           fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Lucky-Cham-apk
-          path: Lucky-Cham.apk
+          name: Lucky-Charm-apk
+          path: Lucky-Charm.apk
