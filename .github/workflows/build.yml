@@ -31,11 +31,11 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Allow camera for the QR scanner
+      - name: Allow camera (QR) and fingerprint
         run: |
           F=android/app/src/main/AndroidManifest.xml
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' $F
-          grep -n CAMERA $F
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <uses-permission android:name="android.permission.USE_FINGERPRINT" />\n</manifest>#' $F
+          grep -n 'CAMERA\|BIOMETRIC' $F
 
       - name: Generate app icon and splash
         run: npx @capacitor/assets generate --android --iconBackgroundColor '#000000' --splashBackgroundColor '#000000'
