@@ -18,6 +18,7 @@ from urllib.parse import urljoin
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 RESULTS = DATA / "results.json"
+PICKS_LOG = DATA / "picks_log.json"
 APP = DATA / "app.json"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -43,6 +44,14 @@ def load_db():
     if RESULTS.exists():
         return json.loads(RESULTS.read_text(encoding="utf-8"))
     return {"draws": []}
+
+def load_log():
+    return json.loads(PICKS_LOG.read_text(encoding="utf-8")) if PICKS_LOG.exists() else {}
+
+def save_log(log):
+    keep = sorted(log, key=lambda k: log[k]["date"])[-120:]
+    DATA.mkdir(exist_ok=True)
+    PICKS_LOG.write_text(json.dumps({k: log[k] for k in keep}, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 def save_db(db):
     db["draws"].sort(key=lambda d: (d["date"], d["code"]))
@@ -351,27 +360,132 @@ def build_lottery(code, draws, model, now, latest_id):
         "picks": picks,
     }
 
-def build_app(db, now):
+def summarise(perfs):
+    tot = {"draws": len(perfs), "picks": sum(v["n"] for v in perfs.values()), "hits": sum(v["nh"] for v in perfs.values()),
+           "exp": round(sum(v["exp"] for v in perfs.values()), 1), "best": ["", 0, ""]}
+    for v in perfs.values():
+        if v["best"][1] > tot["best"][1]:
+            tot["best"] = v["best"]
+    return tot
+
+
+# ----------------------------------------------------------------- pattern statistics
+def _shape(e):
+    return tuple(sorted(Counter(e).values(), reverse=True))
+
+PATTERNS = [
+    ("All 4 digits different", "e.g. 7391", lambda e: _shape(e) == (1, 1, 1, 1)),
+    ("One pair of equal digits", "e.g. 4552", lambda e: _shape(e) == (2, 1, 1)),
+    ("Two pairs", "e.g. 3344", lambda e: _shape(e) == (2, 2)),
+    ("Three equal digits", "e.g. 7774", lambda e: _shape(e) == (3, 1)),
+    ("All four digits equal", "e.g. 5555", lambda e: _shape(e) == (4,)),
+    ("Two equal digits side by side", "e.g. 6613 or 2881", lambda e: any(e[i] == e[i + 1] for i in range(3))),
+    ("Run of 3 in a row (up or down)", "e.g. 1234 or 8765",
+     lambda e: any((int(e[i + 1]) - int(e[i]) == int(e[i + 2]) - int(e[i + 1]) == 1) or
+                   (int(e[i + 1]) - int(e[i]) == int(e[i + 2]) - int(e[i + 1]) == -1) for i in range(2))),
+    ("Mirror number", "e.g. 1221", lambda e: e == e[::-1]),
+    ("Repeating pair", "e.g. 3737", lambda e: e[:2] == e[2:]),
+    ("Ends with 00", "e.g. 4800", lambda e: e.endswith("00")),
+    ("All digits odd", "e.g. 1359", lambda e: all(int(c) % 2 for c in e)),
+    ("All digits even", "e.g. 2680", lambda e: all(int(c) % 2 == 0 for c in e)),
+    ("Mixed odd and even digits", "e.g. 2573", lambda e: 0 < sum(int(c) % 2 for c in e) < 4),
+    ("Low digit total (0 to 13)", "e.g. 1230", lambda e: sum(map(int, e)) <= 13),
+    ("Middle digit total (14 to 22)", "e.g. 4567", lambda e: 14 <= sum(map(int, e)) <= 22),
+    ("High digit total (23 to 36)", "e.g. 9786", lambda e: sum(map(int, e)) >= 23),
+    ("Last digit even", "e.g. 1352", lambda e: int(e[-1]) % 2 == 0),
+]
+
+def build_patterns(draws):
+    """How often each pattern shows up among winning numbers, next to how often pure chance gives it."""
+    ALL = [f"{i:04d}" for i in range(10000)]
+    winners = []
+    for d in draws:
+        for key in ("first", "second", "third"):
+            if d.get(key):
+                winners.append(d[key].split()[1][-4:])
+        for nums in d.get("ends", {}).values():
+            winners.extend(nums)
+    N = len(winners)
+    dates = sorted(d["date"] for d in draws if d.get("ends"))
+    out = {"numbers": N, "draws": len(dates), "from": dates[0] if dates else "-", "to": dates[-1] if dates else "-",
+           "rows": [], "top4": [], "top3": [], "top2": [], "last_digit": [], "repeat": None, "more": [], "less": []}
+    if N < 50:
+        return out
+    for name, example, fn in PATTERNS:
+        exp = sum(1 for e in ALL if fn(e)) / 10000
+        obs_n = sum(1 for e in winners if fn(e))
+        obs = obs_n / N
+        sd = math.sqrt(exp * (1 - exp) / N) or 1e-9
+        z = (obs - exp) / sd
+        out["rows"].append({"name": name, "ex": example, "obs": round(100 * obs, 2), "exp": round(100 * exp, 2),
+                            "z": round(z, 1), "v": "more" if z >= 2.5 else "less" if z <= -2.5 else "same", "n": obs_n})
+    for k in (4, 3, 2):
+        c = Counter(e[-k:] for e in winners)
+        out[f"top{k}"] = [[key, n] for key, n in c.most_common(10)]
+        out[f"exp{k}"] = round(N / (10 ** k), 1)
+    ld = Counter(e[-1] for e in winners)
+    out["last_digit"] = [[str(i), round(100 * ld[str(i)] / N, 2)] for i in range(10)]
+    seq = sorted([d for d in draws if d.get("ends")], key=lambda d: (d["date"], d["code"]))
+    sets = []
+    for d in seq:
+        st = set()
+        for nums in d["ends"].values():
+            st.update(nums)
+        sets.append(st)
+    if len(sets) > 1:
+        out["repeat"] = {"pairs": len(sets) - 1, "seen": sum(len(a & b) for a, b in zip(sets, sets[1:])),
+                         "chance": round(sum(len(a) * len(b) / 10000 for a, b in zip(sets, sets[1:])), 1)}
+    out["more"] = [r["name"] for r in out["rows"] if r["v"] == "more"]
+    out["less"] = [r["name"] for r in out["rows"] if r["v"] == "less"]
+    return out
+
+def build_app(db, now, log=None):
+    log = {} if log is None else log
     draws = db["draws"]
+    updated = now.astimezone(IST).isoformat(timespec="minutes")
     latest = max((d_date(d) for d in draws), default=now.astimezone(IST).date())
     latest_id = max(draws, key=lambda d: (d["date"], d["code"]))["id"] if draws else "none"
     model = build_model(draws, latest + dt.timedelta(days=1))
-    perf, summary = backtest(draws)
+    lotteries = [build_lottery(code, draws, model, now, latest_id) for code in LOT]
+
+    # Save exactly what the app shows for each upcoming draw. It keeps being refreshed until the
+    # draw has started, then it is frozen and later compared with the real result.
+    have_result = {d["id"] for d in draws}
+    for l in lotteries:
+        pid = f"{l['code']}-{l['next']['no']}"
+        if pid not in have_result:
+            log[pid] = {"date": l["next"]["date"], "generated": updated, "picks": l["picks"]}
+
+    byid = {d["id"]: d for d in draws}
+    live = {}
+    for pid, e in log.items():
+        d = byid.get(pid)
+        if d and d.get("ends", {}).get("9"):
+            ev = evaluate(e["picks"], d)
+            ev["live"] = True
+            live[pid] = ev
+    backtested, bt_summary = backtest(draws)
+    for v in backtested.values():
+        v["live"] = False
+
     cutoff = (now.astimezone(IST).date() - dt.timedelta(days=31)).isoformat()
     recent = sorted([d for d in draws if d["date"] >= cutoff], key=lambda d: (d["date"], d["code"]), reverse=True)
     keep = ("id", "code", "no", "date", "first", "second", "third", "amt", "ends", "partial")
     results = []
     for d in recent:
         r = {k: d[k] for k in keep if k in d}
-        if d["id"] in perf:
-            r["perf"] = perf[d["id"]]
+        pf = live.get(d["id"]) or backtested.get(d["id"])
+        if pf:
+            r["perf"] = pf
         results.append(r)
     return {
-        "updated": now.astimezone(IST).isoformat(timespec="minutes"),
+        "updated": updated,
         "latest_result": latest.isoformat(),
         "draws_in_history": len(draws),
-        "lotteries": [build_lottery(code, draws, model, now, latest_id) for code in LOT],
-        "perf": summary,
+        "lotteries": lotteries,
+        "perf": bt_summary,
+        "patterns": build_patterns(draws),
+        "live": dict(summarise(live), since=min((log[k]["date"] for k in live), default="")),
         "results": results,
     }
 
@@ -397,7 +511,9 @@ def main():
         keep_from = (now.astimezone(IST).date() - dt.timedelta(days=400)).isoformat()
         db["draws"] = [d for d in db["draws"] if d["date"] >= keep_from]
         save_db(db)
-    app = build_app(db, now)
+    log = load_log()
+    app = build_app(db, now, log)
+    save_log(log)
     APP.write_text(json.dumps(app, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print("Wrote", APP, f"({APP.stat().st_size // 1024} KB) from {len(db['draws'])} draws")
 
