@@ -58,6 +58,15 @@ summary{cursor:pointer;color:var(--gold);font-weight:600;font-size:14px;padding:
 .kv b{font-size:14.5px;font-weight:700}
 .sec{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .sec h4{margin:0 0 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:15px;margin:6px 0 4px}
+.verdict{font-family:Georgia,serif;font-size:22px;font-weight:700;color:var(--gold2);margin-bottom:4px}
+#scan{position:fixed;inset:0;z-index:50;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center}
+#scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#scan .frame{position:relative;width:62vw;max-width:300px;aspect-ratio:1;border:3px solid var(--gold);border-radius:22px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
+#scan .sbar{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#scan .srow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.serr{color:var(--gold2);font-size:13px;text-align:center;min-height:16px}
 .note{font-size:12px;color:var(--mute);line-height:1.5;margin:10px 2px}
 input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:18px;letter-spacing:.1em;text-transform:uppercase}
 input:focus{outline:none;border-color:var(--gold)}
@@ -109,9 +118,12 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
 </nav>
 <div class="toast" id="toast"></div>
 <div id="act"></div>
+<div id="scan"><video id="svid" muted playsinline></video><canvas id="scv" style="display:none"></canvas><div class="frame"></div>
+  <div class="sbar"><div id="serr" class="serr"></div><div class="srow"><button class="btn ghost" id="sphoto">Use a photo</button><button class="btn" id="sclose">Cancel</button></div><input type="file" id="sfile" accept="image/*" capture="environment" style="display:none"></div></div>
 <div class="modal" id="modal"><div class="box"><h3 id="mt">Wrong Code</h3><div class="muted" id="mb"></div><button class="btn full" id="mok">OK</button></div></div>
 
 
+<script src="jsQR.js"></script>
 <script>
 (function(){
   // The daily data file is rebuilt by GitHub Actions. Change the URL if your repo name differs.
@@ -119,7 +131,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   var PRIZES = {"4":5000,"5":2000,"6":1000,"7":500,"8":200,"9":100};
   var ORD = {"4":"4th","5":"5th","6":"6th","7":"7th","8":"8th","9":"9th"};
   var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  var st = {data:null, tab:"home", lot:"BT", rlot:"ALL", clot:"BT", source:"", fetched:0};
+  var st = {data:null, tab:"home", lot:"BT", rlot:"ALL", clot:"BT", source:"", fetched:0, cser:"", cnum:"", cdraw:"latest", cres:""};
   var $ = function(s){return document.querySelector(s)};
 
   // ---------- helpers
@@ -220,33 +232,92 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     });
     return h;
   }
+  // ---------- check a ticket (typed or scanned)
+  var PFX={B:"BT",S:"SS",D:"DL",P:"KN",R:"SK",K:"KR",M:"SM"};
+  function drawsOf(code){ return st.data.results.filter(function(r){return r.code===code}).sort(function(a,b){return a.date<b.date?1:-1}); }
   function viewCheck(){
-    var h="<div class='card'><div style='font-weight:700;font-size:17px'>Check your ticket</div><div class='muted'>Searches the last 30 days of results for that lottery.</div>"+chips(st.clot,false).replace("class='chips'","class='chips' style='margin-top:10px'")+
-      "<div class='fields'><input id='cs' maxlength='2' placeholder='BL' autocapitalize='characters'><input id='cn' maxlength='6' inputmode='numeric' placeholder='350970'></div>"+
-      "<button class='btn' id='cgo' style='width:100%'>Check</button></div><div id='cres'></div>"+
-      "<p class='note'>Always confirm winnings with the official Kerala Government Gazette result and surrender winning tickets within the stated period.</p>";
-    return h;
+    var ds=drawsOf(st.clot), opts="<option value='latest'"+(st.cdraw==="latest"?" selected":"")+">Latest draw"+(ds[0]?" ("+ds[0].id+")":"")+"</option><option value='all'"+(st.cdraw==="all"?" selected":"")+">All draws of the last 30 days</option>"+
+      ds.map(function(r){return "<option value='"+r.id+"'"+(st.cdraw===r.id?" selected":"")+">"+r.id+" · "+fmtDate(r.date)+"</option>"}).join("");
+    return "<div class='card'><div style='font-weight:700;font-size:17px'>Check a ticket</div><div class='muted'>Type the number or scan the QR code on the ticket.</div>"+
+      chips(st.clot,false).replace("class='chips'","class='chips' style='margin-top:10px'")+
+      "<div class='muted'>Draw</div><select id='cdraw'>"+opts+"</select>"+
+      "<div class='fields'><input id='cs' maxlength='2' placeholder='BL' autocapitalize='characters' value='"+esc(st.cser||"")+"'><input id='cn' maxlength='6' inputmode='numeric' placeholder='350970' value='"+esc(st.cnum||"")+"'></div>"+
+      "<div class='row2'><button class='btn' id='cgo'>Check</button><button class='btn ghost' id='cscan'>Scan QR</button></div></div><div id='cres'>"+(st.cres||"")+"</div>"+
+      "<p class='note'>Results of the last 30 days are checked. A ticket only counts in its own draw. Always confirm with the official result and surrender winning tickets within the stated period.</p>";
+  }
+  function ticketPrizes(r,ser,num){
+    var w=[], f=r.first?r.first.split(" "):null, a=r.amt||{}, e=r.ends||{};
+    if(f&&f[1]===num){ if(f[0]===ser) w.push("1st prize "+(a.first||"₹1 Crore")); else w.push("Consolation prize ₹5,000"); }
+    if(r.second&&r.second===ser+" "+num) w.push("2nd prize "+(a.second||""));
+    if(r.third&&r.third===ser+" "+num) w.push("3rd prize "+(a.third||""));
+    Object.keys(e).forEach(function(k){ if(e[k].indexOf(num.slice(-4))>=0) w.push(ORD[k]+" prize "+money(PRIZES[k])); });
+    return w;
   }
   function doCheck(){
-    var ser=$("#cs").value.toUpperCase().replace(/[^A-Z]/g,""), num=$("#cn").value.replace(/\D/g,"");
-    var out=$("#cres");
-    if(ser.length!==2||num.length!==6){ out.innerHTML="<div class='card muted'>Enter 2 letters and 6 digits, for example BL 350970.</div>"; return; }
-    var hits=[], draws=st.data.results.filter(function(r){return r.code===st.clot});
-    draws.forEach(function(r){
-      [["first","1st prize"],["second","2nd prize"],["third","3rd prize"]].forEach(function(p){
-        var v=r[p[0]]; if(!v) return; var a=v.split(" ");
-        if(a[1]===num){
-          if(a[0]===ser) hits.push({r:r,what:p[1]+" "+((r.amt||{})[p[0]]||""),big:true});
-          else if(p[0]==="first") hits.push({r:r,what:"Consolation prize ₹5,000 (same number, other series)",big:true});
-        }
-      });
-      var e=r.ends||{}, l4=num.slice(-4);
-      Object.keys(e).forEach(function(k){ if(e[k].indexOf(l4)>=0) hits.push({r:r,what:ORD[k]+" prize "+money(PRIZES[k]),big:false}); });
+    var ser=($("#cs").value||"").toUpperCase().replace(/[^A-Z]/g,""), num=($("#cn").value||"").replace(/\D/g,"");
+    st.cser=ser; st.cnum=num;
+    if(ser.length!==2||num.length!==6){ st.cres="<div class='card muted'>Enter 2 letters and 6 digits, for example BL 350970.</div>"; render(); return; }
+    var code=PFX[ser[0]], note="";
+    if(code&&code!==st.clot){ st.clot=code; st.cdraw="latest"; note="<div class='note'>"+ser+" belongs to "+lot(code).name+", so that lottery was checked.</div>"; }
+    var ds=drawsOf(st.clot), pick=st.cdraw==="all"?ds:(st.cdraw==="latest"?ds.slice(0,1):ds.filter(function(r){return r.id===st.cdraw}));
+    if(!pick.length){ st.cres="<div class='card muted'>No result is stored for this draw yet. Try again after the result update.</div>"+note; render(); return; }
+    var out=[], won=false;
+    pick.forEach(function(r){
+      var w=ticketPrizes(r,ser,num);
+      if(w.length){ won=true; out.push("<div class='card win'><div class='verdict'>Prize!</div>"+w.map(function(x){return "<div><b>"+esc(x)+"</b></div>"}).join("")+"<div class='muted'>"+lot(r.code).name+" · "+r.id+" · "+fmtDate(r.date)+"</div></div>"); }
+      else out.push("<div class='card miss'>No prize in "+r.id+" ("+fmtDate(r.date)+")</div>");
     });
-    if(!hits.length){ out.innerHTML="<div class='card miss'>No prize found for "+ser+" "+num+" in "+draws.length+" recent "+lot(st.clot).name+" draw(s).</div>"; return; }
-    out.innerHTML=hits.map(function(x){ return "<div class='card win'><b>Match!</b> "+x.what+"<div class='muted'>"+x.r.id+" · "+fmtDate(x.r.date)+"</div></div>"; }).join("");
+    st.cres="<div class='card "+(won?"win":"")+"'><div class='row'><span class='tkt'>"+tk(ser+" "+num)+"</span><b>"+(won?"Prize found":"No prize")+"</b></div></div>"+out.join("")+note;
+    render();
   }
 
+  // ---------- QR scanner (camera, or a photo of the ticket)
+  var scan={stream:null,timer:0,on:false};
+  function parseQr(t){
+    var s=String(t||"").toUpperCase(), tk=s.match(/(?:^|[^A-Z0-9])([A-Z]{2})[\s\-:_]*(\d{6})(?![0-9])/), d=s.match(/(?:^|[^A-Z0-9])(BT|SS|DL|KN|SK|KR|SM)[\s\-:_]*(\d{1,4})(?![0-9])/);
+    return {ser:tk?tk[1]:null, num:tk?tk[2]:null, draw:d?d[1]+"-"+parseInt(d[2],10):null};
+  }
+  function handleQr(text){
+    var r=parseQr(text);
+    if(!r.ser){ st.tab="check"; st.cres="<div class='card muted'>QR code read, but no ticket number was found in it:<div class='nums'>"+esc(String(text).slice(0,120))+"</div>Type the number instead.</div>"; render(); return; }
+    st.cser=r.ser; st.cnum=r.num; st.tab="check";
+    if(PFX[r.ser[0]]) st.clot=PFX[r.ser[0]];
+    st.cdraw="latest";
+    if(r.draw&&drawsOf(st.clot).some(function(x){return x.id===r.draw})) st.cdraw=r.draw;
+    render(); doCheck();
+  }
+  function stopCam(){ scan.on=false; clearTimeout(scan.timer); if(scan.stream){ scan.stream.getTracks().forEach(function(t){t.stop()}); scan.stream=null; } }
+  function closeScanner(){ stopCam(); $("#scan").style.display="none"; }
+  function scanLoop(){
+    if(!scan.on) return;
+    var v=$("#svid"), c=$("#scv");
+    if(v.readyState>=2&&v.videoWidth){
+      var w=Math.min(640,v.videoWidth), hh=Math.round(w*v.videoHeight/v.videoWidth); c.width=w; c.height=hh;
+      var x=c.getContext("2d"); x.drawImage(v,0,0,w,hh);
+      var r=window.jsQR&&jsQR(x.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:"dontInvert"});
+      if(r&&r.data){ closeScanner(); handleQr(r.data); return; }
+    }
+    scan.timer=setTimeout(scanLoop,120);
+  }
+  function openScanner(){
+    $("#scan").style.display="flex"; $("#serr").textContent="";
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ $("#serr").textContent="Camera is not available here. Use a photo of the ticket."; return; }
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(function(s){
+      scan.stream=s; var v=$("#svid"); v.srcObject=s; v.setAttribute("playsinline","true"); v.play(); scan.on=true; scanLoop();
+    }).catch(function(){ $("#serr").textContent="Camera permission was not given. Allow the camera, or use a photo of the ticket."; });
+  }
+  function scanPhoto(file){
+    if(!file) return;
+    var img=new Image(), url=URL.createObjectURL(file);
+    img.onload=function(){
+      var m=Math.min(1,1400/Math.max(img.width,img.height)), w=Math.round(img.width*m), hh=Math.round(img.height*m), c=$("#scv"); c.width=w; c.height=hh;
+      var x=c.getContext("2d"); x.drawImage(img,0,0,w,hh); URL.revokeObjectURL(url);
+      var r=window.jsQR&&jsQR(x.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:"attemptBoth"});
+      if(r&&r.data){ closeScanner(); handleQr(r.data); } else $("#serr").textContent="No QR code found in that photo. Move closer and keep the code sharp.";
+    };
+    img.onerror=function(){ $("#serr").textContent="Could not open that photo."; };
+    img.src=url;
+  }
 
   // ---------- render / events
   function render(){
@@ -262,17 +333,25 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   setInterval(tick,1000);
 
   document.addEventListener("click",function(e){
-    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],#cgo,#refresh"); if(!t) return;
+    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],#cgo,#cscan,#refresh"); if(!t) return;
     if(t.id==="refresh"){ load(true); return; }
     if(t.id==="cgo"){ doCheck(); return; }
+    if(t.id==="cscan"){ openScanner(); return; }
     if(t.dataset.tab){ st.tab=t.dataset.tab; render(); window.scrollTo(0,0); return; }
     if(t.dataset.open){ st.lot=t.dataset.open; st.tab="picks"; render(); window.scrollTo(0,0); return; }
     if(t.dataset.copy){ copy(t.dataset.copy.replace(/\\n/g,"\n")); return; }
     if(t.dataset.chip){
-      if(st.tab==="picks") st.lot=t.dataset.chip; else if(st.tab==="results") st.rlot=t.dataset.chip; else st.clot=t.dataset.chip;
+      if(st.tab==="picks") st.lot=t.dataset.chip; else if(st.tab==="results") st.rlot=t.dataset.chip; else { st.clot=t.dataset.chip; st.cdraw="latest"; st.cres=""; }
       render();
     }
   });
+
+  document.addEventListener("change",function(e){
+    if(e.target.id==="cdraw"){ st.cdraw=e.target.value; st.cres=""; var cs=$("#cs"),cn=$("#cn"); if(cs) st.cser=cs.value.toUpperCase(); if(cn) st.cnum=cn.value; render(); }
+    if(e.target.id==="sfile"){ scanPhoto(e.target.files[0]); e.target.value=""; }
+  });
+  $("#sclose").onclick=closeScanner;
+  $("#sphoto").onclick=function(){ $("#sfile").click(); };
 
   // ---------- data
   function setData(d,src){
@@ -295,7 +374,6 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   // ---------- activation
   // Paste your Google Apps Script web app URL here (see Code.gs). Empty = no activation screen.
   var ACT_URL = "https://script.google.com/macros/s/AKfycbzUQMglUf2LUaVByIdQFw5KVKhrkfIln33ErIUf55uh-2oV-XLUw1MAvdQLSVdByqHEpQ/exec";
-  var OWNER_PHONE = "7603984336";
   function ls(k,v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} return null; }
   function devId(){ var d=ls("kl_dev"); if(!d){ d=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Math.random()).slice(2)+Date.now(); ls("kl_dev",d); } return d; }
   function api(body){
@@ -308,7 +386,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   function popup(title,msg){ $("#mt").textContent=title; $("#mb").textContent=msg; $("#modal").style.display="grid"; }
   $("#mok").onclick=function(){ $("#modal").style.display="none"; };
   function actShow(html){ var a=$("#act"); a.style.display="block"; a.innerHTML="<div class='wrap'>"+html+"</div>"; a.scrollTop=0; }
-  function callBtn(){ return "<a class='btn callbtn' href='tel:"+OWNER_PHONE+"'>Contact with Owner · "+OWNER_PHONE+"</a>"; }
+  function callBtn(){ return ""; }
 
   function showReg(msg){
     actShow("<div class='logo'>LC</div><h1>Activate Lucky Charm</h1><div class='muted'>Enter your details to get started.</div>"+
