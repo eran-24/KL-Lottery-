@@ -43,12 +43,24 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
+      - name: Use a Maven mirror (avoids 429 Too Many Requests)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          allprojects {
+            buildscript { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }
+            repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+          }
+          GRADLE
+          cat ~/.gradle/init.d/mirror.gradle
+
       - name: Build and sign APK
         run: |
           chmod +x android/gradlew
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "Attempt $i failed, waiting 90s"; sleep 90; done; return 1; }
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             echo "Signing with your key"
-            (cd android && ./gradlew assembleRelease)
+            retry bash -c 'cd android && ./gradlew assembleRelease --no-daemon'
             echo "$KEYSTORE_BASE64" | base64 -d > release.jks
             BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
@@ -60,7 +72,7 @@ jobs:
             rm -f release.jks
           else
             echo "No signing secrets found, building debug APK"
-            (cd android && ./gradlew assembleDebug)
+            retry bash -c 'cd android && ./gradlew assembleDebug --no-daemon'
             cp android/app/build/outputs/apk/debug/app-debug.apk Lucky-Charm.apk
           fi
 
