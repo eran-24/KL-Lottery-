@@ -58,6 +58,10 @@ summary{cursor:pointer;color:var(--gold);font-weight:600;font-size:14px;padding:
 .kv b{font-size:14.5px;font-weight:700}
 .sec{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .sec h4{margin:0 0 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+#lock{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 60% at 50% -10%,#241c08 0%,#000 60%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
+#lock h1{font-family:Georgia,serif;font-size:24px;margin:6px 0 0;color:var(--gold2)}
+#lock .muted{max-width:300px;line-height:1.5}
+.lklogo{width:72px;height:72px;border-radius:20px;background:var(--goldg);color:var(--ongold);display:grid;place-items:center;font-family:Georgia,serif;font-weight:800;font-size:28px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:15px;margin:6px 0 4px}
 .verdict{font-family:Georgia,serif;font-size:22px;font-weight:700;color:var(--gold2);margin-bottom:4px}
@@ -67,6 +71,21 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 #scan .sbar{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 #scan .srow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .serr{color:var(--gold2);font-size:13px;text-align:center;min-height:16px}
+.bar{position:relative;height:8px;background:#1d1b14;border-radius:6px;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--goldg);border-radius:6px}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;opacity:.75}
+.prow{padding:10px 0;border-bottom:1px dashed var(--line)}
+.prow:last-child{border:0}
+.prow .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.vchip{font-size:11px;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.vchip.more{color:var(--ongold);background:var(--goldg);border-color:transparent;font-weight:700}
+.vchip.less{color:var(--bad);border-color:var(--bad)}
+.dbars{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;align-items:end;height:100px;margin-top:10px}
+.dcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px;color:var(--mute)}
+.dcol i{display:block;width:100%;background:var(--goldg);border-radius:4px 4px 0 0}
+.top3{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.top3 span{background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-variant-numeric:tabular-nums;font-size:14px}
+.top3 span b{color:var(--gold)}
 .note{font-size:12px;color:var(--mute);line-height:1.5;margin:10px 2px}
 input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:18px;letter-spacing:.1em;text-transform:uppercase}
 input:focus{outline:none;border-color:var(--gold)}
@@ -79,7 +98,7 @@ input:focus{outline:none;border-color:var(--gold)}
 .ball.pb{background:var(--goldg);color:var(--ongold);border-color:transparent}
 .soon{display:flex;align-items:center;justify-content:space-between;opacity:.78}
 .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
-nav{position:fixed;left:0;right:0;bottom:0;background:rgba(10,10,10,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(10,10,10,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
 nav button{background:none;border:0;color:var(--mute);font-size:11.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:12px}
 nav button.on{color:var(--gold)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -114,10 +133,12 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</button>
   <button data-tab="picks"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v12" stroke-dasharray="2 3"/></svg>Numbers</button>
   <button data-tab="results"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Results</button>
+  <button data-tab="patterns"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Patterns</button>
   <button data-tab="check"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>Check</button>
 </nav>
 <div class="toast" id="toast"></div>
 <div id="act"></div>
+<div id="lock"><div class="lklogo">LC</div><h1 id="lt">Locked</h1><div class="muted" id="lm">Checking…</div><button class="btn full" id="lb" style="max-width:320px;display:none">Unlock</button></div>
 <div id="scan"><video id="svid" muted playsinline></video><canvas id="scv" style="display:none"></canvas><div class="frame"></div>
   <div class="sbar"><div id="serr" class="serr"></div><div class="srow"><button class="btn ghost" id="sphoto">Use a photo</button><button class="btn" id="sclose">Cancel</button></div><input type="file" id="sfile" accept="image/*" capture="environment" style="display:none"></div></div>
 <div class="modal" id="modal"><div class="box"><h3 id="mt">Wrong Code</h3><div class="muted" id="mb"></div><button class="btn full" id="mok">OK</button></div></div>
@@ -235,6 +256,45 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   // ---------- check a ticket (typed or scanned)
   var PFX={B:"BT",S:"SS",D:"DL",P:"KN",R:"SK",K:"KR",M:"SM"};
   function drawsOf(code){ return st.data.results.filter(function(r){return r.code===code}).sort(function(a,b){return a.date<b.date?1:-1}); }
+  // ---------- winning patterns
+  function viewPatterns(){
+    var p=st.data.patterns, h="<h2 style='margin-top:4px'>Winning patterns</h2>";
+    if(!p||!p.numbers){ return h+"<div class='card muted'>Pattern data appears after the next data update.</div>"; }
+    h+="<div class='card'><div class='muted'>We studied <b style='color:var(--ink)'>"+p.numbers.toLocaleString("en-IN")+"</b> winning numbers from <b style='color:var(--ink)'>"+p.draws+"</b> draws ("+fmtDate(p.from)+" to "+fmtDate(p.to)+").</div>"+
+       "<div class='note' style='margin-top:8px'>How to read: the gold bar is how many winning numbers had the pattern. The white mark is how many you would get if winning numbers were purely random. When they match, the pattern gives no advantage.</div>"+
+       (p.draws<20?"<div class='banner' style='margin-top:10px'>Only "+p.draws+" draws are loaded, so these numbers are rough. Run the data update with 365 days for a full year.</div>":"")+"</div>";
+
+    var rows=p.rows.slice().sort(function(a,b){return b.obs-a.obs});
+    h+="<h2>Patterns, most common first</h2><div class='card'>";
+    rows.forEach(function(r,i){
+      h+="<div class='prow'><div class='top'><div><b>"+esc(r.name)+"</b> <span class='muted'>"+esc(r.ex)+"</span></div><span class='vchip "+r.v+"'>"+(r.v==="more"?"More often than chance":r.v==="less"?"Less often than chance":"Same as chance")+"</span></div>"+
+         "<div class='bar'><i style='width:"+Math.min(100,r.obs)+"%'></i><u style='left:"+Math.min(100,r.exp)+"%'></u></div>"+
+         "<div class='muted'>Winners: <b style='color:var(--ink)'>"+r.obs+"%</b> · by chance: "+r.exp+"%</div></div>";
+    });
+    h+="</div>";
+
+    function chipsOf(list,suffix){ return "<div class='top3'>"+list.map(function(x){return "<span><b>"+x[0]+"</b> ×"+x[1]+"</span>"}).join("")+"</div>"; }
+    h+="<h2>Endings that won most often</h2><div class='card'>"+
+       "<div class='muted'>Last 4 digits (about "+p.exp4+" times each is normal)</div>"+chipsOf(p.top4)+
+       "<div class='muted' style='margin-top:12px'>Last 3 digits (about "+p.exp3+" times each is normal)</div>"+chipsOf(p.top3)+
+       "<div class='muted' style='margin-top:12px'>Last 2 digits (about "+p.exp2+" times each is normal)</div>"+chipsOf(p.top2)+
+       "<div class='muted' style='margin-top:12px'>Last digit, share of winners (10% each is normal)</div><div class='dbars'>"+
+       p.last_digit.map(function(x){return "<div class='dcol'><i style='height:"+Math.max(4,Math.min(100,x[1]*6))+"%'></i>"+x[0]+"</div>"}).join("")+"</div></div>";
+
+    if(p.repeat){
+      h+="<h2>Do winners repeat?</h2><div class='card'><div>Between "+p.repeat.pairs+" pairs of back to back draws, <b>"+p.repeat.seen+"</b> winning endings appeared again in the next draw.</div><div class='muted' style='margin-top:4px'>Pure chance predicts about <b style='color:var(--ink)'>"+p.repeat.chance+"</b>.</div></div>";
+    }
+
+    var rep=rows.slice(0,3).map(function(r){return r.name+" ("+r.obs+"%)"}).join(", ");
+    h+="<h2>What this means</h2><div class='card'>"+
+       "<p style='margin:0 0 8px'>Most common patterns: <b>"+esc(rep)+"</b>.</p>"+
+       (p.more.length||p.less.length?
+         "<p style='margin:0 0 8px'>"+(p.more.length?"More often than chance: <b>"+esc(p.more.join(", "))+"</b>. ":"")+(p.less.length?"Less often than chance: <b>"+esc(p.less.join(", "))+"</b>.":"")+"</p>":
+         "<p style='margin:0 0 8px'>No pattern wins clearly more or less often than pure chance.</p>")+
+       "<p class='muted' style='margin:0'>A pattern looks common only because many numbers fit it. For example, \"all 4 digits different\" covers about half of all numbers. Every single ending, such as 1111 or 7391, has exactly the same chance in each draw, and a pattern that appeared often before does not become more likely next time.</p></div>";
+    return h;
+  }
+
   function viewCheck(){
     var ds=drawsOf(st.clot), opts="<option value='latest'"+(st.cdraw==="latest"?" selected":"")+">Latest draw"+(ds[0]?" ("+ds[0].id+")":"")+"</option><option value='all'"+(st.cdraw==="all"?" selected":"")+">All draws of the last 30 days</option>"+
       ds.map(function(r){return "<option value='"+r.id+"'"+(st.cdraw===r.id?" selected":"")+">"+r.id+" · "+fmtDate(r.date)+"</option>"}).join("");
@@ -323,7 +383,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   function render(){
     var v=$("#view");
     if(!st.data){ v.innerHTML="<div class='card muted'>Loading data…</div>"; return; }
-    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): viewCheck();
+    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): st.tab==="patterns"?viewPatterns(): viewCheck();
     document.querySelectorAll("nav button").forEach(function(b){ b.classList.toggle("on",b.dataset.tab===st.tab); });
     tick();
   }
@@ -371,6 +431,37 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
       .then(function(d){ clearTimeout(to); setData(d,"live"); if(manual) toast("Data refreshed"); })
       .catch(function(){ clearTimeout(to); offlineScreen(function(){ load(true); }); });
   }
+  // ---------- fingerprint lock (Android app only)
+  var locking=false, hiddenAt=0, LOCK_AFTER=30000;
+  function isNative(){ return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()); }
+  function bioPlugin(){ return (isNative()&&Capacitor.registerPlugin)?Capacitor.registerPlugin("NativeBiometric"):null; }
+  function lockShow(title,msg,btn,fn){
+    $("#lock").style.display="flex"; $("#lt").textContent=title; $("#lm").textContent=msg;
+    var b=$("#lb"); b.style.display=btn?"block":"none"; if(btn){ b.textContent=btn; b.onclick=fn; }
+  }
+  function unlock(){
+    return new Promise(function(resolve){
+      var P=bioPlugin();
+      if(!P){ $("#lock").style.display="none"; resolve(); return; }   // browser: no lock
+      locking=true;
+      function done(){ $("#lock").style.display="none"; locking=false; hiddenAt=0; resolve(); }
+      function attempt(){
+        lockShow("Lucky Charm","Checking your fingerprint…","");
+        P.isAvailable({useFallback:false}).then(function(r){
+          if(!r||!r.isAvailable){ lockShow("Set up a fingerprint","Add a fingerprint in your phone Settings (Security or Biometrics), then tap Try again. The app opens only with a fingerprint.","Try again",attempt); return; }
+          P.verifyIdentity({reason:"Unlock Lucky Charm",title:"Lucky Charm",subtitle:"Use your fingerprint",negativeButtonText:"Cancel",useFallback:false,maxAttempts:5})
+            .then(done)
+            .catch(function(){ lockShow("Locked","Use your fingerprint to open Lucky Charm.","Unlock",attempt); });
+        }).catch(function(){ lockShow("Fingerprint not available","Could not use the fingerprint sensor. Tap Try again.","Try again",attempt); });
+      }
+      attempt();
+    });
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){ if(!locking) hiddenAt=Date.now(); return; }
+    if(!locking&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER&&bioPlugin()){ unlock(); }
+  });
+
   // ---------- activation
   // Paste your Google Apps Script web app URL here (see Code.gs). Empty = no activation screen.
   var ACT_URL = "https://script.google.com/macros/s/AKfycbzUQMglUf2LUaVByIdQFw5KVKhrkfIln33ErIUf55uh-2oV-XLUw1MAvdQLSVdByqHEpQ/exec";
@@ -450,7 +541,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     if(p&&p.rid) showVerify(p); else showReg();
   }
   document.addEventListener("visibilitychange",function(){ if(!document.hidden && Date.now()-st.fetched>30*60*1000) load(false); });
-  boot();
+  unlock().then(function(){ boot(); });
 })();
 </script>
 </body>
