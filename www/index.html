@@ -138,7 +138,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
 </nav>
 <div class="toast" id="toast"></div>
 <div id="act"></div>
-<div id="lock"><div class="lklogo">LC</div><h1 id="lt">Locked</h1><div class="muted" id="lm">Checking…</div><button class="btn full" id="lb" style="max-width:320px;display:none">Unlock</button></div>
+<div id="lock"><div class="lklogo">LC</div><h1 id="lt">Locked</h1><div class="muted" id="lm">Checking…</div><div class="note" id="ld" style="max-width:300px;opacity:.7"></div><button class="btn full" id="lb" style="max-width:320px;display:none">Unlock</button></div>
 <div id="scan"><video id="svid" muted playsinline></video><canvas id="scv" style="display:none"></canvas><div class="frame"></div>
   <div class="sbar"><div id="serr" class="serr"></div><div class="srow"><button class="btn ghost" id="sphoto">Use a photo</button><button class="btn" id="sclose">Cancel</button></div><input type="file" id="sfile" accept="image/*" capture="environment" style="display:none"></div></div>
 <div class="modal" id="modal"><div class="box"><h3 id="mt">Wrong Code</h3><div class="muted" id="mb"></div><button class="btn full" id="mok">OK</button></div></div>
@@ -433,33 +433,50 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   }
   // ---------- fingerprint lock (Android app only)
   var locking=false, hiddenAt=0, LOCK_AFTER=30000;
-  function isNative(){ return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()); }
-  function bioPlugin(){ return (isNative()&&Capacitor.registerPlugin)?Capacitor.registerPlugin("NativeBiometric"):null; }
-  function lockShow(title,msg,btn,fn){
-    $("#lock").style.display="flex"; $("#lt").textContent=title; $("#lm").textContent=msg;
+  function isNative(){
+    var C=window.Capacitor;
+    return !!(window.androidBridge || (C&&((C.isNativePlatform&&C.isNativePlatform())||(C.getPlatform&&C.getPlatform()!=="web"))));
+  }
+  // The plugin can be reached in three ways depending on how Capacitor was loaded.
+  function bioPlugin(){
+    if(!isNative()) return null;
+    var C=window.Capacitor||{}, P=C.Plugins&&C.Plugins.NativeBiometric;
+    if(P&&P.isAvailable&&P.verifyIdentity) return P;
+    if(C.nativePromise) return {
+      isAvailable:function(o){ return C.nativePromise("NativeBiometric","isAvailable",o||{}); },
+      verifyIdentity:function(o){ return C.nativePromise("NativeBiometric","verifyIdentity",o||{}); }
+    };
+    if(C.registerPlugin){ try{ return C.registerPlugin("NativeBiometric"); }catch(e){} }
+    return {missing:true};
+  }
+  function errText(e){ try{ return String((e&&(e.message||e.errorMessage||e.code))||e||""); }catch(x){ return ""; } }
+  function lockShow(title,msg,btn,fn,detail){
+    $("#lock").style.display="flex"; $("#lt").textContent=title; $("#lm").textContent=msg; $("#ld").textContent=detail||"";
     var b=$("#lb"); b.style.display=btn?"block":"none"; if(btn){ b.textContent=btn; b.onclick=fn; }
   }
   function unlock(){
     return new Promise(function(resolve){
       var P=bioPlugin();
-      if(!P){ $("#lock").style.display="none"; resolve(); return; }   // browser: no lock
+      if(!P){ $("#lock").style.display="none"; resolve(); return; }   // normal browser: no lock
       locking=true;
       function done(){ $("#lock").style.display="none"; locking=false; hiddenAt=0; resolve(); }
       function attempt(){
+        if(P.missing){ lockShow("Fingerprint module not found","The fingerprint part of the app is missing. Install the latest APK.","Try again",attempt,"plugin: NativeBiometric not available"); return; }
         lockShow("Lucky Charm","Checking your fingerprint…","");
         P.isAvailable({useFallback:false}).then(function(r){
-          if(!r||!r.isAvailable){ lockShow("Set up a fingerprint","Add a fingerprint in your phone Settings (Security or Biometrics), then tap Try again. The app opens only with a fingerprint.","Try again",attempt); return; }
+          if(!r||!r.isAvailable){ lockShow("Set up a fingerprint","Add a fingerprint in your phone Settings (Security or Biometrics), then tap Try again. The app opens only with a fingerprint.","Try again",attempt,"code "+(r&&r.errorCode)); return; }
           P.verifyIdentity({reason:"Unlock Lucky Charm",title:"Lucky Charm",subtitle:"Use your fingerprint",negativeButtonText:"Cancel",useFallback:false,maxAttempts:5})
             .then(done)
-            .catch(function(){ lockShow("Locked","Use your fingerprint to open Lucky Charm.","Unlock",attempt); });
-        }).catch(function(){ lockShow("Fingerprint not available","Could not use the fingerprint sensor. Tap Try again.","Try again",attempt); });
+            .catch(function(e){ lockShow("Locked","Use your fingerprint to open Lucky Charm.","Unlock",attempt,errText(e)); });
+        }).catch(function(e){ lockShow("Fingerprint not available","Could not use the fingerprint sensor. Tap Try again.","Try again",attempt,errText(e)); });
       }
       attempt();
     });
   }
   document.addEventListener("visibilitychange",function(){
     if(document.hidden){ if(!locking) hiddenAt=Date.now(); return; }
-    if(!locking&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER&&bioPlugin()){ unlock(); }
+    var P=bioPlugin();
+    if(!locking&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER&&P&&!P.missing){ unlock(); }
   });
 
   // ---------- activation
