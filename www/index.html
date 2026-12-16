@@ -83,6 +83,9 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 .vchip.less{color:var(--bad);border-color:var(--bad)}
 .dbars{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;align-items:end;height:100px;margin-top:10px}
 .dcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px;color:var(--mute)}
+.dcol.odd i{background:var(--bad)}
+.dcol b{font-size:10px;color:var(--ink);font-weight:600}
+.scroll{max-height:380px;overflow:auto}
 .dcol i{display:block;width:100%;background:var(--goldg);border-radius:4px 4px 0 0}
 .top3{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .top3 span{background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-variant-numeric:tabular-nums;font-size:14px}
@@ -280,7 +283,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   function viewFirst(){
     var f=st.data.first, h="<h2 style='margin-top:4px'>1st prize analysis</h2>";
     h+="<div class='card win'><div class='verdict'>Your real chance</div>"+
-       "<div>For any single ticket, the 1st prize chance is about <b>1 in "+(f?f.odds.ticket:12000000).toLocaleString("en-IN")+"</b> (roughly 0.000008%).</div>"+
+       "<div>For any single ticket, the 1st prize chance is about <b>1 in "+(f?f.odds.ticket:12000000).toLocaleString("en-IN")+"</b> (roughly 0.00001%).</div>"+
        "<div class='muted' style='margin-top:6px'>Matching the 6 winning digits: 1 in "+(f?f.odds.digits:1000000).toLocaleString("en-IN")+". With the right series that is ₹1 Crore, with another series the consolation ₹5,000.</div>"+
        "<div style='margin-top:10px;color:var(--gold2)'>No pattern or calculation can raise this. Anyone promising a \"99% chance\" or a sure 1st prize is not telling the truth.</div></div>";
     if(!f||f.n<30) return h+"<div class='card muted'>1st prize analysis appears after more results are loaded (run the data update with 365 days).</div>";
@@ -290,6 +293,8 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
 
     h+="<h2>Latest 1st prizes</h2><div class='card'>"+f.latest.map(function(x){return "<div class='prize'><span class='muted'>"+fmtDate(x.date)+" · "+x.code+"</span>"+tk(x.ticket)+"</div>"}).join("")+"</div>";
 
+    h+="<details class='card'><summary>All "+f.all.length+" 1st prizes we have</summary><div class='muted' style='margin:6px 0'>"+Object.keys(f.by_code||{}).map(function(k){return k+" "+f.by_code[k]}).join(" · ")+"</div><div class='scroll'>"+
+       f.all.map(function(x){return "<div class='prize'><span class='muted'>"+fmtDate(x[0])+" · "+x[1]+(x[2]?"-"+x[2]:"")+"</span>"+tk(x[3])+"</div>"}).join("")+"</div></details>";
     var rows=f.rows.slice().sort(function(a,b){return b.obs-a.obs});
     h+="<h2>Patterns in 1st prize numbers</h2><div class='card'><div class='note' style='margin:0 0 6px'>Gold bar: share of 1st prizes with the pattern. White mark: share you get from pure chance.</div>";
     rows.forEach(function(r){
@@ -302,6 +307,11 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     h+="<h2>Digit by digit</h2><div class='card'><div class='muted'>Most common digit in each of the 6 places (10% each is normal)</div><div class='kv' style='grid-template-columns:repeat(3,1fr)'>"+
        f.positions.map(function(x){var pl=pLabel(x.p); return "<div><span>Place "+x.pos+"</span><b>"+x.digit+" · "+x.pct+"%</b><span>"+pl[0]+"</span></div>";}).join("")+"</div>"+
        "<div class='muted' style='margin-top:12px'>Series letters seen most (second letter of the series)</div><div class='top3'>"+f.letters.map(function(x){return "<span><b>"+x[0]+"</b> ×"+x[1]+"</span>"}).join("")+"</div></div>";
+    if(f.zero_start===0) h+="<div class='note'>None of the "+f.n+" 1st prizes starts with 0, so ticket numbers appear to run from 100000 to 999999. The numbers in this app are made in that range.</div>";
+    if(f.digit_freq){
+      h+="<h2>Digits in places 2 to 6</h2><div class='card'><div class='muted'>Share of each digit (10% each is normal). Red means clearly different from normal.</div><div class='dbars'>"+
+         f.digit_freq.map(function(x){return "<div class='dcol"+(Math.abs(x[2])>=2.5?" odd":"")+"'><b>"+x[1]+"</b><i style='height:"+Math.max(4,Math.min(100,x[1]*6))+"%'></i>"+x[0]+"</div>"}).join("")+"</div></div>";
+    }
 
     h+="<h2>Randomness tests</h2><div class='card'>"+f.tests.map(function(t){var pl=pLabel(t.p); return "<div class='prow'><div class='top'><div><b>"+esc(t.name)+"</b>"+(t.value?" <span class='muted'>"+t.value+"</span>":"")+"</div><span class='vchip "+pl[1]+"'>"+pl[0]+"</span></div><div class='muted'>p-value "+t.p+"</div></div>"}).join("")+
        "<div class='note'>A p-value under 0.05 would mean the numbers are not behaving randomly. With several tests, one can look unusual by luck.</div></div>";
@@ -318,7 +328,9 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     h+="<button class='btn ghost' style='width:100%;margin-top:12px' data-copy='"+copy.join("\\n\\n")+"'>Copy all</button></div>";
 
     var anyMore=f.rows.filter(function(r){return r.v==="more"||r.v==="less"});
-    h+="<h2>What this means</h2><div class='card'><p style='margin:0 0 8px'>"+(anyMore.length?"These patterns differ from chance: <b>"+esc(anyMore.map(function(r){return r.name}).join(", "))+"</b>. With this many patterns tested, a few can look different just by luck.":"No pattern in the 1st prize numbers differs clearly from pure chance, and the randomness tests look normal.")+"</p>"+
+    var oddDigits=(f.digit_freq||[]).filter(function(x){return Math.abs(x[2])>=2.5}).map(function(x){return x[0]+" ("+x[1]+"%)"});
+    h+="<h2>What this means</h2><div class='card'><p style='margin:0 0 8px'>"+(anyMore.length?"These patterns differ from chance: <b>"+esc(anyMore.map(function(r){return r.name}).join(", "))+"</b>. With this many patterns tested, a few can look different just by luck.":"No pattern in the 1st prize numbers differs clearly from pure chance.")+"</p>"+
+       (oddDigits.length?"<p style='margin:0 0 8px'>One thing looks different so far: digit <b>"+esc(oddDigits.join(", "))+"</b> in places 2 to 6. With only "+f.n+" numbers this can easily be luck. More results will show whether it holds. Even if it did, it would not tell you which ticket wins.</p>":"")+
        "<p class='muted' style='margin:0'>The 1st prize is drawn by a random process. Past winners do not make any number more or less likely next time, so the real chance for every ticket stays the same.</p></div>";
     return h;
   }
