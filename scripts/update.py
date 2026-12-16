@@ -439,6 +439,142 @@ def build_patterns(draws):
     out["less"] = [r["name"] for r in out["rows"] if r["v"] == "less"]
     return out
 
+
+# ----------------------------------------------------------------- 1st prize analysis
+def _wh_p(chi, df):
+    """Upper-tail p-value of a chi-square statistic (Wilson-Hilferty approximation)."""
+    if df <= 0:
+        return 1.0
+    z = ((chi / df) ** (1 / 3) - (1 - 2 / (9 * df))) / math.sqrt(2 / (9 * df))
+    return 0.5 * math.erfc(z / math.sqrt(2))
+
+def _chi_uniform(counts, total, keys):
+    e = total / len(keys)
+    return sum((counts.get(k, 0) - e) ** 2 / e for k in keys)
+
+FIRST_PATTERNS = [
+    ("All 6 digits different", "e.g. 408251", lambda n, k, sm: k == 6),
+    ("One pair of equal digits", "e.g. 408231", lambda n, k, sm: k == 5),
+    ("Four different digits", "e.g. 408211", lambda n, k, sm: k == 4),
+    ("Three or fewer different digits", "e.g. 400211", lambda n, k, sm: k <= 3),
+    ("Two equal digits side by side", "e.g. 408831", lambda n, k, sm: any(n[i] == n[i + 1] for i in range(5))),
+    ("Run of 3 in a row (up or down)", "e.g. 123940 or 987350",
+     lambda n, k, sm: any((int(n[i + 1]) - int(n[i]) == int(n[i + 2]) - int(n[i + 1]) == 1) or
+                          (int(n[i + 1]) - int(n[i]) == int(n[i + 2]) - int(n[i + 1]) == -1) for i in range(4))),
+    ("Mirror number", "e.g. 123321", lambda n, k, sm: n == n[::-1]),
+    ("First 3 digits repeat", "e.g. 123123", lambda n, k, sm: n[:3] == n[3:]),
+    ("Ends with 00", "e.g. 482100", lambda n, k, sm: n.endswith("00")),
+    ("All digits odd", "e.g. 135791", lambda n, k, sm: all(int(c) % 2 for c in n)),
+    ("All digits even", "e.g. 482068", lambda n, k, sm: all(int(c) % 2 == 0 for c in n)),
+    ("Mixed odd and even digits", "e.g. 482173", lambda n, k, sm: 0 < sum(int(c) % 2 for c in n) < 6),
+    ("Low digit total (0 to 22)", "e.g. 100234", lambda n, k, sm: sm <= 22),
+    ("Middle digit total (23 to 31)", "e.g. 482573", lambda n, k, sm: 23 <= sm <= 31),
+    ("High digit total (32 to 54)", "e.g. 987654", lambda n, k, sm: sm >= 32),
+    ("Starts with 0", "e.g. 048251", lambda n, k, sm: n[0] == "0"),
+]
+_FIRST_EXP = None
+
+def _first_expected():
+    """Exact share of all 1,000,000 six-digit numbers that fit each pattern (computed once)."""
+    global _FIRST_EXP
+    if _FIRST_EXP is None:
+        cnt = [0] * len(FIRST_PATTERNS)
+        for i in range(1000000):
+            n = f"{i:06d}"
+            k, sm = len(set(n)), sum(map(int, n))
+            for j, (_, _, fn) in enumerate(FIRST_PATTERNS):
+                if fn(n, k, sm):
+                    cnt[j] += 1
+        _FIRST_EXP = [c / 1000000 for c in cnt]
+    return _FIRST_EXP
+
+def build_first(draws, lotteries, now):
+    F = sorted([(d["date"], d["code"], d["first"]) for d in draws if d.get("first")])
+    N = len(F)
+    out = {"n": N, "from": F[0][0] if F else "-", "to": F[-1][0] if F else "-", "rows": [], "positions": [], "letters": [],
+           "tests": [], "latest": [{"date": a, "code": b, "ticket": c} for a, b, c in F[-15:][::-1]], "picks": {},
+           "odds": {"ticket": 12000000, "digits": 1000000}, "dups": None}
+    if N < 30:
+        return out
+    nums = [t.split()[1] for _, _, t in F]
+    out["unique"] = len(set(nums))
+    out["dups"] = {"seen": N - len(set(nums)), "chance": round(N * (N - 1) / 2 / 1e6, 2)}
+
+    # pattern shares vs chance
+    exps = _first_expected()
+    for (name, ex, fn), e in zip(FIRST_PATTERNS, exps):
+        obs_n = sum(1 for n in nums if fn(n, len(set(n)), sum(map(int, n))))
+        sd = math.sqrt(e * (1 - e) / N) or 1e-9
+        z = (obs_n / N - e) / sd
+        verdict = "rare" if N * e < 5 else "more" if z >= 2.5 else "less" if z <= -2.5 else "same"
+        out["rows"].append({"name": name, "ex": ex, "obs": round(100 * obs_n / N, 2), "exp": round(100 * e, 2), "z": round(z, 1), "v": verdict, "n": obs_n})
+
+    # digit by position, with a uniformity test for each position
+    pos = [Counter(n[j] for n in nums) for j in range(6)]
+    for j in range(6):
+        top = pos[j].most_common(1)[0]
+        chi = _chi_uniform(pos[j], N, "0123456789")
+        out["positions"].append({"pos": j + 1, "digit": top[0], "pct": round(100 * top[1] / N, 1), "p": round(_wh_p(chi, 9), 3)})
+    allc = Counter("".join(nums))
+    chi_all = _chi_uniform(allc, 6 * N, "0123456789")
+    out["tests"].append({"name": "All digits together (0 to 9)", "p": round(_wh_p(chi_all, 9), 3)})
+    sm_obs = [sum(map(int, n)) for n in nums]
+    mu = sum(sm_obs) / N
+    out["tests"].append({"name": "Average digit total (27 is expected)", "value": round(mu, 2),
+                         "p": round(2 * (0.5 * math.erfc(abs((mu - 27) / (math.sqrt(6 * 8.25) / math.sqrt(N))) / math.sqrt(2))), 3)})
+    lt = Counter(t.split()[0][1] for _, _, t in F)
+    out["letters"] = [[k, v] for k, v in lt.most_common(8)]
+    chi_l = _chi_uniform(lt, N, LETTERS)
+    out["tests"].append({"name": "Series letters", "p": round(_wh_p(chi_l, len(LETTERS) - 1), 3)})
+
+    # pattern-ranked tickets for each upcoming draw (a ranking, not a probability)
+    ptot = [sum(p.values()) for p in pos]
+    sums_c, shape_c, par_c = Counter(sm_obs), Counter(len(set(n)) for n in nums), Counter(sum(int(c) % 2 for c in n) for n in nums)
+    suf3 = Counter(n[-3:] for n in nums)
+    from math import comb
+    def exp_sum(smv):                      # exact number of 6-digit strings with this digit total
+        return sum((-1) ** k * comb(6, k) * comb(smv - 10 * k + 5, 5) for k in range(0, 7) if smv - 10 * k >= 0) / 1e6
+    exp_shape = {1: 0.00001, 2: 0.00279, 3: 0.0648, 4: 0.3276, 5: 0.4536, 6: 0.1512}   # exact for 6 random digits
+    def lr(c, e, tot):
+        return math.log((c + 0.5 * tot * e) / (1.5 * tot * e)) if e > 0 else 0.0
+    def comps(n):
+        k, smv = len(set(n)), sum(map(int, n))
+        return {
+            "pos": sum(lr(pos[j].get(ch, 0), 0.1, ptot[j]) for j, ch in enumerate(n)),
+            "sum": lr(sums_c.get(smv, 0), max(exp_sum(smv), 1e-6), N),
+            "shape": lr(shape_c.get(k, 0), exp_shape.get(k, 0.01), N),
+            "parity": lr(par_c.get(sum(int(c) % 2 for c in n), 0), comb(6, sum(int(c) % 2 for c in n)) / 64, N),
+            "end3": lr(suf3.get(n[-3:], 0), 0.001, N),
+        }
+    W = {"pos": 0.30, "sum": 0.20, "shape": 0.15, "parity": 0.15, "end3": 0.20}
+    latest_id = draws and max(draws, key=lambda d: (d["date"], d["code"]))["id"] or "none"
+    for l in lotteries:
+        rng = random.Random(int(hashlib.sha256(f"FIRST|{l['code']}|{l['next']['no']}|{latest_id}".encode()).hexdigest()[:12], 16))
+        cands = {}
+        while len(cands) < 4000:
+            n = "".join(rng.choice("0123456789") for _ in range(6))
+            if len(set(n)) >= 4:
+                cands[n] = comps(n)
+        stats = {}
+        for c in W:
+            vals = [v[c] for v in cands.values()]
+            m = sum(vals) / len(vals)
+            sd = (sum((x - m) ** 2 for x in vals) / len(vals)) ** 0.5 or 1.0
+            stats[c] = (m, sd)
+        ranked = sorted(cands.items(), key=lambda kv: (-sum(W[c] * (kv[1][c] - stats[c][0]) / stats[c][1] for c in W), kv[0]))
+        lw = Counter(t.split()[0][1] for _, c, t in F if c == l["code"])
+        picks, used = [], set()
+        for n, _ in ranked:
+            if n[-3:] in used:
+                continue
+            used.add(n[-3:])
+            L = rng.choices(list(LETTERS), [1 + lw.get(x, 0) for x in LETTERS])[0]
+            picks.append(f"{l['prefix']}{L} {n}")
+            if len(picks) == 5:
+                break
+        out["picks"][l["code"]] = picks
+    return out
+
 def build_app(db, now, log=None):
     log = {} if log is None else log
     draws = db["draws"]
@@ -485,6 +621,7 @@ def build_app(db, now, log=None):
         "lotteries": lotteries,
         "perf": bt_summary,
         "patterns": build_patterns(draws),
+        "first": build_first(draws, lotteries, now),
         "live": dict(summarise(live), since=min((log[k]["date"] for k in live), default="")),
         "results": results,
     }
