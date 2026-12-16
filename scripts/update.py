@@ -230,7 +230,7 @@ def gen_picks(m, prefix, seed, letters_w, count=100, pool=6000):
     comps = make_scorer(m)
     cands = {}
     while len(cands) < pool:
-        n = "".join(rng.choice("0123456789") for _ in range(6))
+        n = rng.choice("123456789") + "".join(rng.choice("0123456789") for _ in range(5))   # tickets run 100000-999999
         if len(set(n)) >= 4:
             cands[n] = comps(n)
     names = list(COMP_W)
@@ -441,6 +441,8 @@ def build_patterns(draws):
 
 
 # ----------------------------------------------------------------- 1st prize analysis
+# Ticket numbers appear to run from 100000 to 999999 (no 1st prize ever starts with 0),
+# so "by chance" figures below are computed over those 900,000 numbers.
 def _wh_p(chi, df):
     """Upper-tail p-value of a chi-square statistic (Wilson-Hilferty approximation)."""
     if df <= 0:
@@ -470,80 +472,128 @@ FIRST_PATTERNS = [
     ("Low digit total (0 to 22)", "e.g. 100234", lambda n, k, sm: sm <= 22),
     ("Middle digit total (23 to 31)", "e.g. 482573", lambda n, k, sm: 23 <= sm <= 31),
     ("High digit total (32 to 54)", "e.g. 987654", lambda n, k, sm: sm >= 32),
-    ("Starts with 0", "e.g. 048251", lambda n, k, sm: n[0] == "0"),
+    ("First digit 1 to 3", "e.g. 248105", lambda n, k, sm: n[0] in "123"),
+    ("First digit 4 to 6", "e.g. 548105", lambda n, k, sm: n[0] in "456"),
+    ("First digit 7 to 9", "e.g. 848105", lambda n, k, sm: n[0] in "789"),
 ]
+_EXP_CACHE = DATA / "first_expected.json"
 _FIRST_EXP = None
 
 def _first_expected():
-    """Exact share of all 1,000,000 six-digit numbers that fit each pattern (computed once)."""
+    """Exact shares over all 900,000 possible numbers (100000-999999); cached on disk."""
     global _FIRST_EXP
-    if _FIRST_EXP is None:
-        cnt = [0] * len(FIRST_PATTERNS)
-        for i in range(1000000):
-            n = f"{i:06d}"
-            k, sm = len(set(n)), sum(map(int, n))
-            for j, (_, _, fn) in enumerate(FIRST_PATTERNS):
-                if fn(n, k, sm):
-                    cnt[j] += 1
-        _FIRST_EXP = [c / 1000000 for c in cnt]
+    if _FIRST_EXP is not None:
+        return _FIRST_EXP
+    names = [p[0] for p in FIRST_PATTERNS]
+    if _EXP_CACHE.exists():
+        try:
+            c = json.loads(_EXP_CACHE.read_text(encoding="utf-8"))
+            if c.get("names") == names:
+                _FIRST_EXP = {"pat": c["pat"], "shape": {int(k): v for k, v in c["shape"].items()},
+                              "sums": {int(k): v for k, v in c["sums"].items()}, "par": {int(k): v for k, v in c["par"].items()}}
+                return _FIRST_EXP
+        except Exception:
+            pass
+    total = 900000
+    cnt = [0] * len(FIRST_PATTERNS)
+    shape, sums, par = Counter(), Counter(), Counter()
+    for i in range(100000, 1000000):
+        n = str(i)
+        k, sm = len(set(n)), sum(map(int, n))
+        shape[k] += 1; sums[sm] += 1; par[sum(int(c) % 2 for c in n)] += 1
+        for j, (_, _, fn) in enumerate(FIRST_PATTERNS):
+            if fn(n, k, sm):
+                cnt[j] += 1
+    _FIRST_EXP = {"pat": [c / total for c in cnt], "shape": {k: v / total for k, v in shape.items()},
+                  "sums": {k: v / total for k, v in sums.items()}, "par": {k: v / total for k, v in par.items()}}
+    try:
+        DATA.mkdir(exist_ok=True)
+        _EXP_CACHE.write_text(json.dumps({"names": names, "pat": _FIRST_EXP["pat"], "shape": _FIRST_EXP["shape"],
+                                          "sums": _FIRST_EXP["sums"], "par": _FIRST_EXP["par"]}), encoding="utf-8")
+    except Exception:
+        pass
     return _FIRST_EXP
 
+FIRST_EXTRA = DATA / "first_extra.json"        # 1st prizes collected by web search (Onmanorama headlines)
+FIRST_HIST = DATA / "first_history.json"       # every 1st prize the crawler has ever seen (kept for good)
+
+def load_first_pool(draws):
+    """All known 1st prizes: web-search file + crawler history + current results (latest wins)."""
+    pool = {}
+    for path in (FIRST_EXTRA, FIRST_HIST):
+        if path.exists():
+            for d in json.loads(path.read_text(encoding="utf-8")).get("draws", []):
+                pool[d["id"]] = (d["date"], d["code"], d.get("no", 0), d["first"])
+    for d in draws:
+        if d.get("first"):
+            pool[d["id"]] = (d["date"], d["code"], d.get("no", 0), d["first"])
+    return sorted(pool.values())
+
+def save_first_history(draws):
+    cur = {}
+    if FIRST_HIST.exists():
+        cur = {d["id"]: d for d in json.loads(FIRST_HIST.read_text(encoding="utf-8")).get("draws", [])}
+    for d in draws:
+        if d.get("first"):
+            cur[d["id"]] = {"id": d["id"], "code": d["code"], "no": d["no"], "date": d["date"], "first": d["first"]}
+    DATA.mkdir(exist_ok=True)
+    FIRST_HIST.write_text(json.dumps({"draws": sorted(cur.values(), key=lambda x: (x["date"], x["code"]))}, separators=(",", ":")), encoding="utf-8")
+
 def build_first(draws, lotteries, now):
-    F = sorted([(d["date"], d["code"], d["first"]) for d in draws if d.get("first")])
+    pool = load_first_pool(draws)
+    F = [(a, b, d) for a, b, c, d in pool]
     N = len(F)
     out = {"n": N, "from": F[0][0] if F else "-", "to": F[-1][0] if F else "-", "rows": [], "positions": [], "letters": [],
-           "tests": [], "latest": [{"date": a, "code": b, "ticket": c} for a, b, c in F[-15:][::-1]], "picks": {},
-           "odds": {"ticket": 12000000, "digits": 1000000}, "dups": None}
+           "tests": [], "latest": [{"date": a, "code": b, "ticket": c} for a, b, c in F[-15:][::-1]],
+           "all": [[a, b, c, d] for a, b, c, d in pool[::-1]], "by_code": dict(Counter(b for _, b, _, _ in pool)), "picks": {},
+           "odds": {"ticket": 10800000, "digits": 900000}, "dups": None, "zero_start": None}
     if N < 30:
         return out
     nums = [t.split()[1] for _, _, t in F]
     out["unique"] = len(set(nums))
-    out["dups"] = {"seen": N - len(set(nums)), "chance": round(N * (N - 1) / 2 / 1e6, 2)}
+    out["dups"] = {"seen": N - len(set(nums)), "chance": round(N * (N - 1) / 2 / 9e5, 2)}
+    out["zero_start"] = sum(1 for n in nums if n[0] == "0")
+    E = _first_expected()
 
-    # pattern shares vs chance
-    exps = _first_expected()
-    for (name, ex, fn), e in zip(FIRST_PATTERNS, exps):
+    for (name, ex, fn), e in zip(FIRST_PATTERNS, E["pat"]):
         obs_n = sum(1 for n in nums if fn(n, len(set(n)), sum(map(int, n))))
         sd = math.sqrt(e * (1 - e) / N) or 1e-9
         z = (obs_n / N - e) / sd
         verdict = "rare" if N * e < 5 else "more" if z >= 2.5 else "less" if z <= -2.5 else "same"
         out["rows"].append({"name": name, "ex": ex, "obs": round(100 * obs_n / N, 2), "exp": round(100 * e, 2), "z": round(z, 1), "v": verdict, "n": obs_n})
 
-    # digit by position, with a uniformity test for each position
     pos = [Counter(n[j] for n in nums) for j in range(6)]
     for j in range(6):
+        keys = "123456789" if j == 0 else "0123456789"
         top = pos[j].most_common(1)[0]
-        chi = _chi_uniform(pos[j], N, "0123456789")
-        out["positions"].append({"pos": j + 1, "digit": top[0], "pct": round(100 * top[1] / N, 1), "p": round(_wh_p(chi, 9), 3)})
-    allc = Counter("".join(nums))
-    chi_all = _chi_uniform(allc, 6 * N, "0123456789")
-    out["tests"].append({"name": "All digits together (0 to 9)", "p": round(_wh_p(chi_all, 9), 3)})
+        chi = _chi_uniform(pos[j], N, keys)
+        out["positions"].append({"pos": j + 1, "digit": top[0], "pct": round(100 * top[1] / N, 1),
+                                 "p": round(_wh_p(chi, len(keys) - 1), 3), "expect": round(100 / len(keys), 1)})
+    rest = Counter("".join(n[1:] for n in nums))
+    out["tests"].append({"name": "Places 2 to 6 together (digits 0 to 9)", "p": round(_wh_p(_chi_uniform(rest, 5 * N, "0123456789"), 9), 3)})
     sm_obs = [sum(map(int, n)) for n in nums]
     mu = sum(sm_obs) / N
-    out["tests"].append({"name": "Average digit total (27 is expected)", "value": round(mu, 2),
-                         "p": round(2 * (0.5 * math.erfc(abs((mu - 27) / (math.sqrt(6 * 8.25) / math.sqrt(N))) / math.sqrt(2))), 3)})
+    out["tests"].append({"name": "Average digit total (27.5 is expected)", "value": round(mu, 2),
+                         "p": round(math.erfc(abs((mu - 27.5) / (math.sqrt(47.9167) / math.sqrt(N))) / math.sqrt(2)), 3)})
+    e26 = 5 * N / 10
+    out["digit_freq"] = [[d, round(100 * rest.get(d, 0) / (5 * N), 1), round((rest.get(d, 0) - e26) / math.sqrt(e26 * 0.9), 1)] for d in "0123456789"]
     lt = Counter(t.split()[0][1] for _, _, t in F)
     out["letters"] = [[k, v] for k, v in lt.most_common(8)]
-    chi_l = _chi_uniform(lt, N, LETTERS)
-    out["tests"].append({"name": "Series letters", "p": round(_wh_p(chi_l, len(LETTERS) - 1), 3)})
+    out["tests"].append({"name": "Series letters", "p": round(_wh_p(_chi_uniform(lt, N, LETTERS), len(LETTERS) - 1), 3)})
 
     # pattern-ranked tickets for each upcoming draw (a ranking, not a probability)
     ptot = [sum(p.values()) for p in pos]
     sums_c, shape_c, par_c = Counter(sm_obs), Counter(len(set(n)) for n in nums), Counter(sum(int(c) % 2 for c in n) for n in nums)
     suf3 = Counter(n[-3:] for n in nums)
-    from math import comb
-    def exp_sum(smv):                      # exact number of 6-digit strings with this digit total
-        return sum((-1) ** k * comb(6, k) * comb(smv - 10 * k + 5, 5) for k in range(0, 7) if smv - 10 * k >= 0) / 1e6
-    exp_shape = {1: 0.00001, 2: 0.00279, 3: 0.0648, 4: 0.3276, 5: 0.4536, 6: 0.1512}   # exact for 6 random digits
     def lr(c, e, tot):
         return math.log((c + 0.5 * tot * e) / (1.5 * tot * e)) if e > 0 else 0.0
     def comps(n):
-        k, smv = len(set(n)), sum(map(int, n))
+        k, smv, od = len(set(n)), sum(map(int, n)), sum(int(c) % 2 for c in n)
         return {
-            "pos": sum(lr(pos[j].get(ch, 0), 0.1, ptot[j]) for j, ch in enumerate(n)),
-            "sum": lr(sums_c.get(smv, 0), max(exp_sum(smv), 1e-6), N),
-            "shape": lr(shape_c.get(k, 0), exp_shape.get(k, 0.01), N),
-            "parity": lr(par_c.get(sum(int(c) % 2 for c in n), 0), comb(6, sum(int(c) % 2 for c in n)) / 64, N),
+            "pos": sum(lr(pos[j].get(ch, 0), (1 / 9 if j == 0 else 0.1), ptot[j]) for j, ch in enumerate(n)),
+            "sum": lr(sums_c.get(smv, 0), max(E["sums"].get(smv, 0), 1e-6), N),
+            "shape": lr(shape_c.get(k, 0), max(E["shape"].get(k, 0), 1e-6), N),
+            "parity": lr(par_c.get(od, 0), max(E["par"].get(od, 0), 1e-6), N),
             "end3": lr(suf3.get(n[-3:], 0), 0.001, N),
         }
     W = {"pos": 0.30, "sum": 0.20, "shape": 0.15, "parity": 0.15, "end3": 0.20}
@@ -552,7 +602,7 @@ def build_first(draws, lotteries, now):
         rng = random.Random(int(hashlib.sha256(f"FIRST|{l['code']}|{l['next']['no']}|{latest_id}".encode()).hexdigest()[:12], 16))
         cands = {}
         while len(cands) < 4000:
-            n = "".join(rng.choice("0123456789") for _ in range(6))
+            n = rng.choice("123456789") + "".join(rng.choice("0123456789") for _ in range(5))
             if len(set(n)) >= 4:
                 cands[n] = comps(n)
         stats = {}
@@ -645,6 +695,7 @@ def main():
         n = crawl(db, starts, min_date)
         print(f"Fetched {n} page(s)")
         # keep roughly 400 days
+        save_first_history(db["draws"])
         keep_from = (now.astimezone(IST).date() - dt.timedelta(days=400)).isoformat()
         db["draws"] = [d for d in db["draws"] if d["date"] >= keep_from]
         save_db(db)
