@@ -581,6 +581,32 @@ def build_first(draws, lotteries, now):
     out["letters"] = [[k, v] for k, v in lt.most_common(8)]
     out["tests"].append({"name": "Series letters", "p": round(_wh_p(_chi_uniform(lt, N, LETTERS), len(LETTERS) - 1), 3)})
 
+
+    # ---- last 3 digits of every 1st prize: which endings came up, and is that more than chance?
+    c3 = Counter(n[-3:] for n in nums)
+    seen_on = {}
+    for d_, c_, t_ in F:
+        seen_on.setdefault(t_.split()[1][-3:], []).append((d_, c_))
+    lam_p = 1 / 1000
+    exp_distinct = 1000 * (1 - (1 - lam_p) ** N)
+    exp_rep = 1000 * (1 - (1 - lam_p) ** N - N * lam_p * (1 - lam_p) ** (N - 1))
+    rep_obs = sum(1 for v in c3.values() if v >= 2)
+    max_obs = max(c3.values())
+    mc = random.Random(20260101)
+    sims, ge_max, ge_rep = 1500, 0, 0
+    for _ in range(sims):
+        cc = Counter(mc.randrange(1000) for _ in range(N))
+        ge_max += max(cc.values()) >= max_obs
+        ge_rep += sum(1 for v in cc.values() if v >= 2) >= rep_obs
+    ranked3 = sorted(c3.items(), key=lambda kv: (-kv[1], -int("".join(max(seen_on[kv[0]])[0].split("-")))))
+    top3 = []
+    for e3, k3 in ranked3[:12]:
+        top3.append({"e": e3, "n": k3, "last": max(seen_on[e3])[0], "draws": [f"{c_} {d_[8:]}/{d_[5:7]}/{d_[2:4]}" for d_, c_ in sorted(seen_on[e3])[-4:]]})
+    out["last3"] = {"n": N, "distinct": len(c3), "exp_distinct": round(exp_distinct, 1), "never": 1000 - len(c3),
+                    "repeated": rep_obs, "exp_repeated": round(exp_rep, 1), "p_repeated": round(ge_rep / sims, 3),
+                    "max": max_obs, "exp_each": round(N / 1000, 2), "p_max": round(ge_max / sims, 3), "top": top3,
+                    "tickets_per_ending": 10800}
+
     # pattern-ranked tickets for each upcoming draw (a ranking, not a probability)
     ptot = [sum(p.values()) for p in pos]
     sums_c, shape_c, par_c = Counter(sm_obs), Counter(len(set(n)) for n in nums), Counter(sum(int(c) % 2 for c in n) for n in nums)
@@ -623,6 +649,16 @@ def build_first(draws, lotteries, now):
             if len(picks) == 5:
                 break
         out["picks"][l["code"]] = picks
+        # tickets that end with the most frequent last-3 endings (best-scoring first 3 digits for each)
+        def zscore(n):
+            cm = comps(n)
+            return sum(W[c] * (cm[c] - stats[c][0]) / stats[c][1] for c in W)
+        l3 = []
+        for item in top3[:5]:
+            best = max((rng.choice("123456789") + rng.choice("0123456789") + rng.choice("0123456789") + item["e"] for _ in range(300)), key=zscore)
+            L = rng.choices(list(LETTERS), [1 + lw.get(x, 0) for x in LETTERS])[0]
+            l3.append(f"{l['prefix']}{L} {best}")
+        out.setdefault("last3_picks", {})[l["code"]] = l3
     return out
 
 def build_app(db, now, log=None):
@@ -640,7 +676,9 @@ def build_app(db, now, log=None):
     for l in lotteries:
         pid = f"{l['code']}-{l['next']['no']}"
         if pid not in have_result:
-            log[pid] = {"date": l["next"]["date"], "generated": updated, "picks": l["picks"]}
+            old = log.get(pid)
+            if not old or old.get("picks") != l["picks"]:
+                log[pid] = {"date": l["next"]["date"], "generated": updated, "picks": l["picks"]}
 
     byid = {d["id"]: d for d in draws}
     live = {}
@@ -667,6 +705,7 @@ def build_app(db, now, log=None):
     return {
         "updated": updated,
         "latest_result": latest.isoformat(),
+        "latest_id": latest_id,
         "draws_in_history": len(draws),
         "lotteries": lotteries,
         "perf": bt_summary,
@@ -702,8 +741,16 @@ def main():
     log = load_log()
     app = build_app(db, now, log)
     save_log(log)
+    if APP.exists():
+        try:
+            old = json.loads(APP.read_text(encoding="utf-8"))
+            if dict(old, updated="") == dict(json.loads(json.dumps(app)), updated=""):
+                print("No new result and no change in the numbers: app.json left as it is.")
+                return
+        except Exception:
+            pass
     APP.write_text(json.dumps(app, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print("Wrote", APP, f"({APP.stat().st_size // 1024} KB) from {len(db['draws'])} draws")
+    print("Recalculated and wrote", APP, f"({APP.stat().st_size // 1024} KB) from {len(db['draws'])} draws")
 
 
 if __name__ == "__main__":
