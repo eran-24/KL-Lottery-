@@ -62,6 +62,11 @@ summary{cursor:pointer;color:var(--gold);font-weight:600;font-size:14px;padding:
 #lock h1{font-family:Georgia,serif;font-size:24px;margin:6px 0 0;color:var(--gold2)}
 #lock .muted{max-width:300px;line-height:1.5}
 .lklogo{width:72px;height:72px;border-radius:20px;background:var(--goldg);color:var(--ongold);display:grid;place-items:center;font-family:Georgia,serif;font-weight:800;font-size:28px}
+.hbtns{display:flex;gap:8px}
+.star{border:0;background:transparent;color:var(--mute);font-size:22px;line-height:1;padding:4px 6px;margin-left:auto}
+.star.on{color:var(--gold)}
+.grid .star{font-size:18px;padding:2px 4px}
+.prize .star{margin-left:8px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b;color:var(--ink);font-size:15px;margin:6px 0 4px}
 .verdict{font-family:Georgia,serif;font-size:22px;font-weight:700;color:var(--gold2);margin-bottom:4px}
@@ -128,9 +133,10 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
 <body>
 <header>
   <div><h1>Lucky Charm</h1><small id="status">Loading…</small></div>
+  <div class="hbtns"><button class="icon-btn" id="favbtn" aria-label="Favourites"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
   <button class="icon-btn" id="refresh" aria-label="Refresh data">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
-  </button>
+  </button></div>
 </header>
 <main id="view"></main>
 <nav id="nav">
@@ -191,7 +197,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   }
 
   // ---------- views
-  function staleBanner(){ var d=st.data, age=(Date.now()-Date.parse(d.updated))/36e5; return age>30?"<div class='banner'>Data was last updated "+d.updated.replace("T"," ").slice(0,16)+" IST. New results appear after the next automatic update; tap refresh.</div>":""; }
+  function staleBanner(){ var d=st.data; if(!d.latest_result) return ""; var days=(Date.parse(istToday())-Date.parse(d.latest_result))/864e5; return days>2?"<div class='banner'>The newest result stored is from "+fmtDate(d.latest_result)+". New results appear after the next automatic update; tap refresh.</div>":""; }
   function upcoming(){ return st.data.lotteries.map(function(l){return {l:l,n:nextDraw(l)}}).sort(function(a,b){return a.n.at-b.n.at}); }
   function prizeRows(l){
     var a=(l.info&&l.info.amt)||{}, rows=[["1st prize",a.first||"₹1 Crore"]];
@@ -206,7 +212,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
       (last&&last.ticket?"<div style='grid-column:1/3'><span>Last 1st prize ("+fmtDate(last.date)+")</span><b>"+tk(last.ticket)+"</b></div>":"")+"</div>";
   }
   function viewHome(){
-    var L=upcoming(), f=L[0], h=staleBanner();
+    var L=upcoming(), f=L[0], h=favBanner()+(st.news?"<div class='banner'>"+esc(st.news)+"</div>":"")+staleBanner();
     h+="<div class='card hero'><div class='muted'>Next draw</div><div class='title'>"+f.l.name+"</div>"+
        "<div class='big' data-t='"+f.n.at+"'></div>"+ticketInfo(f.l,f.n)+
        "<div class='sec'><h4>Prizes</h4>"+prizeRows(f.l)+"</div></div>";
@@ -241,9 +247,9 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     if(n.no!==l.next.no) h+="<div class='banner'>These numbers were made for an earlier draw. Fresh numbers appear after the next result update.</div>";
     h+=accuracyCard();
     h+="<div class='row'><h2 style='margin:6px 2px'>Top 10 · buy in this order</h2><button class='btn ghost' data-copy='"+l.picks.slice(0,10).join("\\n")+"'>Copy</button></div><div class='card'><ol class='rank'>";
-    l.picks.slice(0,10).forEach(function(t,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
+    var did=l.code+"-"+n.no; l.picks.slice(0,10).forEach(function(t,i){ h+="<li class='"+(i<3?"top":"")+"'><span class='no'>"+(i+1)+"</span>"+tk(t)+starBtn(t,did)+"</li>"; });
     h+="</ol></div><div class='row'><h2 style='margin:6px 2px'>All 100 numbers</h2><button class='btn ghost' data-copy='"+l.picks.map(function(t,i){return (i+1)+". "+t}).join("\\n")+"'>Copy all</button></div><div class='card'><ol class='rank grid'>";
-    l.picks.forEach(function(t,i){ h+="<li><span class='no'>"+(i+1)+"</span>"+tk(t)+"</li>"; });
+    l.picks.forEach(function(t,i){ h+="<li><span class='no'>"+(i+1)+"</span>"+tk(t)+starBtn(t,did)+"</li>"; });
     h+="</ol></div>";
     var week=L.map(function(x){ return x.l.name+" "+x.l.code+"-"+x.n.no+" "+wd(x.n.date).slice(0,3)+" "+fmtDate(x.n.date)+"\\n"+x.l.picks.map(function(t,i){return (i+1)+". "+t}).join("\\n"); }).join("\\n\\n");
     h+="<button class='btn ghost' style='width:100%;margin-bottom:12px' data-copy='"+week+"'>Copy all 7 draws (700 numbers)</button>";
@@ -274,6 +280,67 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     });
     return h;
   }
+  // ---------- favourites (saved on this phone)
+  var FAVKEY="lc_favs", SEENKEY="lc_fav_seen";
+  function favLoad(){ try{ return JSON.parse(localStorage.getItem(FAVKEY))||[]; }catch(e){ return []; } }
+  function favSave(a){ try{ localStorage.setItem(FAVKEY,JSON.stringify(a)); }catch(e){} }
+  function favKey(t,draw){ return String(t).toUpperCase().replace(/[^A-Z0-9]/g,"")+"|"+draw; }
+  function isFav(t,draw){ var k=favKey(t,draw); return favLoad().some(function(f){return favKey(f.t,f.draw)===k}); }
+  function starBtn(t,draw){ var on=isFav(t,draw); return "<button class='star"+(on?" on":"")+"' data-fav='"+t+"' data-draw='"+draw+"' aria-label='Favourite'>"+(on?"★":"☆")+"</button>"; }
+  function toggleFav(t,draw){
+    var a=favLoad(), k=favKey(t,draw), i=a.findIndex(function(f){return favKey(f.t,f.draw)===k});
+    if(i>=0){ a.splice(i,1); favSave(a); return false; }
+    a.push({t:String(t).toUpperCase().replace(/\s+/g," ").trim(), code:draw.split("-")[0], draw:draw, added:new Date().toISOString().slice(0,10)});
+    favSave(a); return true;
+  }
+  function favStatus(f){
+    var r=st.data.results.filter(function(x){return x.id===f.draw})[0], p=f.t.split(" ");
+    if(r){ var w=ticketPrizes(r,p[0],p[1]); return w.length?{k:"won",w:w,r:r}:{k:"no",r:r}; }
+    var l=lot(f.code), no=+f.draw.split("-")[1];
+    if(l){ var n=nextDraw(l); if(no>=n.no) return {k:"wait",date:addDays(n.date,7*(no-n.no))}; }
+    return {k:"old"};
+  }
+  function favSeen(){ try{ return JSON.parse(localStorage.getItem(SEENKEY))||[]; }catch(e){ return []; } }
+  function favWonUnseen(){
+    if(!st.data) return [];
+    var seen=favSeen();
+    return favLoad().map(function(f){return {f:f,s:favStatus(f)}}).filter(function(x){return x.s.k==="won"&&seen.indexOf(favKey(x.f.t,x.f.draw))<0});
+  }
+  function favMarkSeen(){ var a=favSeen(); favLoad().forEach(function(f){ var k=favKey(f.t,f.draw); if(a.indexOf(k)<0) a.push(k); }); try{ localStorage.setItem(SEENKEY,JSON.stringify(a)); }catch(e){} }
+  function favBanner(){
+    var w=favWonUnseen(); if(!w.length) return "";
+    return "<div class='banner' data-tab='fav' style='cursor:pointer'>★ Favourite ticket won: "+w.map(function(x){return esc(x.f.t)+" in "+x.f.draw+" ("+esc(x.s.w[0])+")"}).join(", ")+". Tap to see.</div>";
+  }
+  function viewFav(){
+    favMarkSeen();
+    var a=favLoad(), h="<h2 style='margin-top:4px'>Favourite tickets</h2>";
+    h+="<div class='card'><div class='muted'>Tap ☆ next to any ticket in the app to save it here. You can also add a ticket you bought. Results are checked automatically when they come.</div>"+
+       "<div class='fields'><input id='fs' maxlength='2' placeholder='BL' autocapitalize='characters'><input id='fn' maxlength='6' inputmode='numeric' placeholder='350970'></div>"+
+       "<button class='btn full' id='favadd' style='margin-top:0'>Add to favourites</button><div class='err' id='faverr'></div></div>";
+    if(!a.length) return h+"<div class='card muted'>No favourite tickets yet.</div>";
+    var order={won:0,wait:1,no:2,old:3};
+    var items=a.map(function(f){return {f:f,s:favStatus(f)}}).sort(function(x,y){ return order[x.s.k]-order[y.s.k] || (+x.f.draw.split("-")[1])-(+y.f.draw.split("-")[1]); });
+    items.forEach(function(x){
+      var f=x.f, s=x.s, l=lot(f.code)||{name:f.code};
+      h+="<div class='card"+(s.k==="won"?" win":"")+"'><div class='row'>"+tk(f.t)+starBtn(f.t,f.draw)+"</div>"+
+         "<div class='muted'>"+esc(l.name)+" · "+f.draw+(s.r?" · "+fmtDate(s.r.date):s.date?" · "+wd(s.date).slice(0,3)+" "+fmtDate(s.date):"")+"</div>"+
+         (s.k==="won"?"<div style='margin-top:6px'><b>Won:</b> "+s.w.map(function(w){return "<div><b>"+esc(w)+"</b></div>"}).join("")+"</div>":
+          s.k==="no"?"<div class='muted' style='margin-top:6px'>Result is out: no prize.</div>":
+          s.k==="wait"?"<div class='muted' style='margin-top:6px'>Waiting for the result of "+f.draw+".</div>":
+          "<div class='muted' style='margin-top:6px'>That draw is older than the 30 days of results stored.</div>")+"</div>";
+    });
+    h+="<div class='row2'><button class='btn ghost' data-copy='"+items.map(function(x){return x.f.t+"  "+x.f.draw}).join("\\n")+"'>Copy all</button><button class='btn ghost' id='favclear'>Clear all</button></div>";
+    return h;
+  }
+  function favAddForm(){
+    var ser=($("#fs").value||"").toUpperCase().replace(/[^A-Z]/g,""), num=($("#fn").value||"").replace(/\D/g,""), er=$("#faverr");
+    if(ser.length!==2||num.length!==6){ er.textContent="Enter 2 letters and 6 digits, for example BL 350970."; return; }
+    var code=PFX[ser[0]]; if(!code){ er.textContent="Series letter not recognised. Tickets start with B, S, D, P, R, K or M."; return; }
+    var draw=code+"-"+nextDraw(lot(code)).no;
+    if(isFav(ser+" "+num,draw)){ er.textContent="Already in favourites."; return; }
+    toggleFav(ser+" "+num,draw); render(); toast("Saved to favourites");
+  }
+
   // ---------- check a ticket (typed or scanned)
   var PFX={B:"BT",S:"SS",D:"DL",P:"KN",R:"SK",K:"KR",M:"SM"};
   function drawsOf(code){ return st.data.results.filter(function(r){return r.code===code}).sort(function(a,b){return a.date<b.date?1:-1}); }
@@ -291,6 +358,27 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     h+="<div class='card'><div class='muted'>We studied <b style='color:var(--ink)'>"+f.n+"</b> past 1st prize numbers ("+fmtDate(f.from)+" to "+fmtDate(f.to)+").</div>"+
        "<div style='margin-top:8px'><span class='pill'>"+f.unique+" different numbers</span>"+(f.dups?"<span class='pill'>repeats: "+f.dups.seen+" (chance expects "+f.dups.chance+")</span>":"")+"</div></div>";
 
+    if(f.last3){
+      var q=f.last3, unusual=(q.p_max<0.01||q.p_repeated<0.01), mx=q.top[0]?q.top[0].n:1;
+      h+="<h2>Last 3 digits of 1st prizes</h2><div class='card'><div class='row'><div class='muted'>Which endings came up most in "+q.n+" 1st prizes</div><span class='vchip "+(unusual?"more":"same")+"'>"+(unusual?"Different from chance":"Same as chance")+"</span></div>"+
+        "<div class='kv'><div><span>Different endings seen</span><b>"+q.distinct+" of 1000</b><span>chance expects "+q.exp_distinct+"</span></div><div><span>Endings that came twice or more</span><b>"+q.repeated+"</b><span>chance expects "+q.exp_repeated+"</span></div></div>"+
+        "<div class='muted' style='margin-top:10px'>Most any ending came: <b style='color:var(--ink)'>"+q.max+" time"+(q.max>1?"s":"")+"</b>. With "+q.n+" prizes, chance gives a count like that in "+Math.round(q.p_max*100)+"% of random runs, so it is "+(q.p_max>=0.05?"nothing special":"unusual")+". "+q.never+" endings never came.</div></div>";
+      h+="<div class='card'><div style='font-weight:700'>Shortlist: endings that came most</div><div class='note' style='margin:2px 0 8px'>Sorted by how many times, then by latest. Ties are common, so the order after the count is not meaningful.</div>"+
+         q.top.slice(0,10).map(function(x,i){return "<div class='prow'><div class='top'><div><span class='tkt'><b>"+x.e+"</b></span> <span class='muted'>×"+x.n+" · last "+fmtDate(x.last)+"</span></div><span class='muted'>#"+(i+1)+"</span></div>"+
+           "<div class='bar'><i style='width:"+Math.round(100*x.n/mx)+"%'></i></div><div class='muted'>"+esc(x.draws.join(" · "))+"</div></div>"}).join("")+
+         "<button class='btn ghost' style='width:100%;margin-top:10px' data-copy='"+q.top.slice(0,10).map(function(x){return x.e+" ×"+x.n}).join("\\n")+"'>Copy shortlist</button></div>";
+      h+="<div class='card win'><div class='verdict'>Reality check</div><div>Every ending has the same chance: <b>1 in 1,000</b> that the next 1st prize ends with it. All 10 shortlist endings together: <b>1%</b>.</div>"+
+         "<div class='muted' style='margin-top:6px'>About <b style='color:var(--ink)'>"+q.tickets_per_ending.toLocaleString("en-IN")+"</b> tickets end with any one ending in each draw, and only one of all tickets wins. Past results do not change this.</div></div>";
+      var L3=upcoming(), c3=[];
+      h+="<div class='card'><div style='font-weight:700'>Tickets that use the shortlist endings</div><div class='note' style='margin:2px 0 8px'>One ticket for each of the top 5 endings, for each upcoming draw. The first 3 digits follow the pattern ranking.</div>";
+      L3.forEach(function(x){
+        var pk=(f.last3_picks||{})[x.l.code]; if(!pk) return;
+        c3.push(x.l.name+" "+x.l.code+"-"+x.n.no+" "+fmtDate(x.n.date)+"\\n"+pk.join("\\n"));
+        h+="<div class='sec' style='margin-top:10px;padding-top:10px'><div class='row'><b>"+x.l.name+"</b><span class='muted'>"+wd(x.n.date).slice(0,3)+" "+fmtDate(x.n.date)+"</span></div>"+
+           pk.map(function(t,i){return "<div class='prize'><span class='muted'>ends "+t.split(" ")[1].slice(-3)+"</span>"+tk(t)+starBtn(t,x.l.code+"-"+x.n.no)+"</div>"}).join("")+"</div>";
+      });
+      h+="<button class='btn ghost' style='width:100%;margin-top:12px' data-copy='"+c3.join("\\n\\n")+"'>Copy all</button></div>";
+    }
     h+="<h2>Latest 1st prizes</h2><div class='card'>"+f.latest.map(function(x){return "<div class='prize'><span class='muted'>"+fmtDate(x.date)+" · "+x.code+"</span>"+tk(x.ticket)+"</div>"}).join("")+"</div>";
 
     h+="<details class='card'><summary>All "+f.all.length+" 1st prizes we have</summary><div class='muted' style='margin:6px 0'>"+Object.keys(f.by_code||{}).map(function(k){return k+" "+f.by_code[k]}).join(" · ")+"</div><div class='scroll'>"+
@@ -323,7 +411,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
       var pk=(f.picks||{})[x.l.code]; if(!pk) return;
       copy.push(x.l.name+" "+x.l.code+"-"+x.n.no+" "+fmtDate(x.n.date)+"\\n"+pk.join("\\n"));
       h+="<div class='sec' style='margin-top:10px;padding-top:10px'><div class='row'><b>"+x.l.name+"</b><span class='muted'>"+wd(x.n.date).slice(0,3)+" "+fmtDate(x.n.date)+"</span></div>"+
-         pk.map(function(t,i){return "<div class='prize'><span class='muted'>#"+(i+1)+"</span>"+tk(t)+"</div>"}).join("")+"</div>";
+         pk.map(function(t,i){return "<div class='prize'><span class='muted'>#"+(i+1)+"</span>"+tk(t)+starBtn(t,x.l.code+"-"+x.n.no)+"</div>"}).join("")+"</div>";
     });
     h+="<button class='btn ghost' style='width:100%;margin-top:12px' data-copy='"+copy.join("\\n\\n")+"'>Copy all</button></div>";
 
@@ -406,7 +494,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
       if(w.length){ won=true; out.push("<div class='card win'><div class='verdict'>Prize!</div>"+w.map(function(x){return "<div><b>"+esc(x)+"</b></div>"}).join("")+"<div class='muted'>"+lot(r.code).name+" · "+r.id+" · "+fmtDate(r.date)+"</div></div>"); }
       else out.push("<div class='card miss'>No prize in "+r.id+" ("+fmtDate(r.date)+")</div>");
     });
-    st.cres="<div class='card "+(won?"win":"")+"'><div class='row'><span class='tkt'>"+tk(ser+" "+num)+"</span><b>"+(won?"Prize found":"No prize")+"</b></div></div>"+out.join("")+note;
+    st.cres="<div class='card "+(won?"win":"")+"'><div class='row'><span class='tkt'>"+tk(ser+" "+num)+"</span><b>"+(won?"Prize found":"No prize")+"</b>"+starBtn(ser+" "+num,pick[0].id)+"</div></div>"+out.join("")+note;
     render();
   }
 
@@ -462,7 +550,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   function render(){
     var v=$("#view");
     if(!st.data){ v.innerHTML="<div class='card muted'>Loading data…</div>"; return; }
-    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): st.tab==="patterns"?viewPatterns(): st.tab==="first"?viewFirst(): viewCheck();
+    v.innerHTML = st.tab==="home"?viewHome(): st.tab==="picks"?viewPicks(): st.tab==="results"?viewResults(): st.tab==="patterns"?viewPatterns(): st.tab==="first"?viewFirst(): st.tab==="fav"?viewFav(): viewCheck();
     document.querySelectorAll("nav button").forEach(function(b){ b.classList.toggle("on",b.dataset.tab===st.tab); });
     tick();
   }
@@ -472,8 +560,12 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   setInterval(tick,1000);
 
   document.addEventListener("click",function(e){
-    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],[data-pk],#cgo,#cscan,#refresh"); if(!t) return;
+    var t=e.target.closest("[data-tab],[data-chip],[data-open],[data-copy],[data-pk],[data-fav],#favbtn,#favadd,#favclear,#cgo,#cscan,#refresh"); if(!t) return;
     if(t.id==="refresh"){ load(true); return; }
+    if(t.id==="favbtn"){ st.tab="fav"; render(); window.scrollTo(0,0); return; }
+    if(t.id==="favadd"){ favAddForm(); return; }
+    if(t.id==="favclear"){ if(t.dataset.arm){ favSave([]); render(); return; } t.dataset.arm="1"; t.textContent="Tap again to clear"; setTimeout(function(){ delete t.dataset.arm; t.textContent="Clear all"; },3000); return; }
+    if(t.dataset.fav){ var on=toggleFav(t.dataset.fav,t.dataset.draw); toast(on?"Saved to favourites":"Removed"); if(st.tab==="fav"){ render(); } else { t.classList.toggle("on",on); t.textContent=on?"★":"☆"; } return; }
     if(t.id==="cgo"){ doCheck(); return; }
     if(t.id==="cscan"){ openScanner(); return; }
     if(t.dataset.tab){ st.tab=t.dataset.tab; render(); window.scrollTo(0,0); return; }
@@ -496,7 +588,12 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   // ---------- data
   function setData(d,src){
     st.data=d; st.source=src; st.fetched=Date.now();
-    $("#status").textContent=(src==="live"?"Updated ":"Saved data · ")+d.updated.replace("T"," ").slice(0,16)+" IST";
+    $("#status").textContent="Recalculated "+d.updated.replace("T"," ").slice(0,16)+" IST";
+    var prev=null; try{ prev=localStorage.getItem("lc_last_id"); }catch(e){}
+    if(d.latest_id){
+      if(prev&&prev!==d.latest_id){ var rr=d.results.filter(function(x){return x.id===d.latest_id})[0], ll=rr&&lot(rr.code); st.news="New result: "+(ll?ll.name+" ":"")+d.latest_id+(rr?" ("+fmtDate(rr.date)+")":"")+". Numbers, patterns and accuracy were recalculated."; toast("New result added"); }
+      try{ localStorage.setItem("lc_last_id",d.latest_id); }catch(e){}
+    }
     render();
   }
   function offlineScreen(retry){
@@ -504,12 +601,15 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
     $("#view").innerHTML="<div class='card' style='text-align:center'><div style='font-size:19px;font-weight:700'>Internet required</div><div class='muted' style='margin:8px 0 14px'>Lucky Charm works online only. Connect to the internet and try again.</div><button class='btn' id='retry'>Retry</button></div>";
     $("#retry").onclick=function(){ $("#view").innerHTML="<div class='card muted'>Loading…</div>"; retry(); };
   }
-  function load(manual){
+  function load(manual,silent){
     var ctrl=("AbortController" in window)?new AbortController():null, to=setTimeout(function(){ctrl&&ctrl.abort()},15000);
     fetch(DATA_URL+"?t="+Date.now(),{cache:"no-store",signal:ctrl?ctrl.signal:undefined})
       .then(function(r){ if(!r.ok) throw 0; return r.json(); })
-      .then(function(d){ clearTimeout(to); setData(d,"live"); if(manual) toast("Data refreshed"); })
-      .catch(function(){ clearTimeout(to); offlineScreen(function(){ load(true); }); });
+      .then(function(d){
+        clearTimeout(to);
+        if(silent){ var ae=document.activeElement; if(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return; if(st.data&&d.updated===st.data.updated&&d.latest_id===st.data.latest_id) return; }
+        setData(d,"live"); if(manual) toast("Data refreshed"); })
+      .catch(function(){ clearTimeout(to); if(!silent) offlineScreen(function(){ load(true); }); });
   }
   // ---------- fingerprint lock (Android app only)
   var locking=false, hiddenAt=0, LOCK_AFTER=30000;
@@ -639,6 +739,7 @@ a.callbtn{background:transparent;border:1px solid var(--gold);color:var(--gold);
   }
   document.addEventListener("visibilitychange",function(){ if(!document.hidden && Date.now()-st.fetched>30*60*1000) load(false); });
   unlock().then(function(){ boot(); });
+  setInterval(function(){ if(!document.hidden&&st.data&&!locking) load(false,true); },300000);   // quiet refresh every 5 minutes while the app is open
 })();
 </script>
 </body>
